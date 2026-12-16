@@ -1,0 +1,13 @@
+{
+  "name": "@kit/app",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "react": "19.3.0",
+    "@kit/ui": "*",
+    "@kit/api": "*"
+  },
+  "scripts": {},
+  "main": "src/index.ts",
+  "type": "module"
+}

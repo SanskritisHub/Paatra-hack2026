@@ -1,0 +1,20 @@
+name: Verify
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check app scripts tests
+      - run: python -m pytest -q
+      - run: alembic upgrade head && alembic check
+      - run: |
+          uvicorn app.main:app &
+          curl --retry 10 --retry-connrefused -fsS http://127.0.0.1:8000/api/health
+          python scripts/demo.py

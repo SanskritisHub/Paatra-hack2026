@@ -1,0 +1,12 @@
+{
+  "name": "@kit/ui",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "react": "19.3.0",
+    "@tamagui/core": "3.3.3"
+  },
+  "scripts": {},
+  "main": "src/index.ts",
+  "type": "module"
+}

@@ -1,0 +1,19 @@
+{
+  "name": "@kit/web",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "@kit/app": "*"
+  },
+  "scripts": {
+    "dev": "vite --strictPort",
+    "build": "vite build"
+  },
+  "devDependencies": {
+    "vite": "7",
+    "@vitejs/plugin-react": "5"
+  },
+  "type": "module"
+}

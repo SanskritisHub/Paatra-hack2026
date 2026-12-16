@@ -1,0 +1,32 @@
+body {
+  font:
+    16px system-ui,
+    sans-serif;
+}
+#root {
+  display: flex;
+  flex-direction: column;
+  padding: 8vh 0;
+}
+textarea {
+  font: inherit;
+  color: #142c29;
+  background: #fafbf8;
+  border: 1px solid #bcc9bc;
+  border-radius: 12px;
+  padding: 16px;
+  resize: vertical;
+}
+button {
+  font: bold 16px system-ui;
+  color: white;
+  background: #142c29;
+  border: 0;
+  border-radius: 28px;
+  padding: 14px 22px;
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}

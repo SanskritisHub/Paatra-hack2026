@@ -1,0 +1,26 @@
+{
+  "name": "universal-starter",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {},
+  "scripts": {
+    "web": "npm run dev -w @kit/web",
+    "mobile": "npm run start -w @kit/mobile",
+    "build": "npm run build -w @kit/web",
+    "check": "tsc --noEmit",
+    "test": "node --test tests/*.test.mjs",
+    "android": "npm run android -w @kit/mobile",
+    "ios": "npm run ios -w @kit/mobile"
+  },
+  "workspaces": [
+    "packages/*",
+    "platforms/web/*",
+    "platforms/mobile/*"
+  ],
+  "devDependencies": {
+    "@types/react": "19",
+    "@types/react-dom": "19",
+    "typescript": "5.9",
+    "@types/node": "24"
+  }
+}

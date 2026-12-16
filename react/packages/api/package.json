@@ -1,0 +1,9 @@
+{
+  "name": "@kit/api",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {},
+  "scripts": {},
+  "main": "src/index.ts",
+  "type": "module"
+}
