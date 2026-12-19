@@ -1,4 +1,7 @@
-"""Session and profile store: one encrypted row per family, SQLite (hackathon), 60-day retention.
+"""Session and profile store: one encrypted row per family, 60-day retention.
+
+The database is DATABASE_URL: PostgreSQL in Docker (docker compose up -d db), or a SQLite file.
+Tables are defined in app/models/paatra.py and migrated by Alembic; init() also creates them if missing.
 
 - The row key is a pseudonym (HMAC of the web session id or the phone number), never the raw value.
 - Everything personal (profile, recent messages, phone number for WhatsApp replies) is in one
@@ -10,21 +13,43 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
-import sqlite3
 import threading
 from datetime import timedelta
-from pathlib import Path
 from typing import Any
 
 from cryptography.fernet import Fernet
+from sqlalchemy import delete as sql_delete
+from sqlalchemy import insert, select
+from sqlalchemy.dialects import postgresql, sqlite
+from sqlalchemy.engine import Engine
 
+from app.core import database
+from app.models.paatra import PAATRA_TABLES, consent_log, seen_messages, sessions
 from app.paatra.ops import now_ist
 from app.paatra.settings import settings
 
-DB_PATH = Path(__file__).resolve().parents[2] / "data" / "paatra.db"
-_lock = threading.Lock()
+_lock = threading.Lock()  # SQLite allows one writer at a time; PostgreSQL needs no lock
 _fernet: Fernet | None = None
+
+
+def _engine() -> Engine:
+    return database.engine
+
+
+def _write_lock() -> contextlib.AbstractContextManager:
+    return _lock if _engine().dialect.name == "sqlite" else contextlib.nullcontext()
+
+
+def _upsert_insert(table):
+    """INSERT that supports ON CONFLICT, for the two databases we run on."""
+    name = _engine().dialect.name
+    if name == "postgresql":
+        return postgresql.insert(table)
+    if name == "sqlite":
+        return sqlite.insert(table)
+    raise RuntimeError(f"Paatra store supports PostgreSQL and SQLite, not {name}")
 
 
 def _f() -> Fernet:
@@ -36,76 +61,62 @@ def _f() -> Fernet:
     return _fernet
 
 
-def _conn() -> sqlite3.Connection:
-    c = sqlite3.connect(DB_PATH, timeout=10, isolation_level=None)
-    c.execute("PRAGMA journal_mode=WAL")
-    c.execute("PRAGMA secure_delete=ON")  # overwrite deleted content on disk
-    return c
-
-
 def init() -> None:
-    DB_PATH.parent.mkdir(exist_ok=True)
-    with _conn() as c:
-        c.executescript(
-            """
-            CREATE TABLE IF NOT EXISTS sessions (
-              user_key TEXT PRIMARY KEY, channel TEXT NOT NULL, state TEXT NOT NULL,
-              blob BLOB NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
-            CREATE INDEX IF NOT EXISTS idx_sessions_updated ON sessions(updated_at);
-            CREATE TABLE IF NOT EXISTS seen_messages (message_id TEXT PRIMARY KEY, at TEXT NOT NULL);
-            CREATE TABLE IF NOT EXISTS consent_log (
-              user_key TEXT NOT NULL, event TEXT NOT NULL, notice_version TEXT NOT NULL, at TEXT NOT NULL);
-            """
-        )
+    database.Base.metadata.create_all(_engine(), tables=PAATRA_TABLES)  # no-op once Alembic has run
     purge_expired()
 
 
 def load(user_key: str) -> dict[str, Any] | None:
-    with _conn() as c:
-        row = c.execute("SELECT blob FROM sessions WHERE user_key=?", (user_key,)).fetchone()
-    if not row:
+    with _engine().connect() as c:
+        blob = c.execute(select(sessions.c.blob).where(sessions.c.user_key == user_key)).scalar_one_or_none()
+    if blob is None:
         return None
-    return json.loads(_f().decrypt(row[0]))
+    return json.loads(_f().decrypt(bytes(blob)))
 
 
 def save(user_key: str, channel: str, data: dict[str, Any]) -> None:
     blob = _f().encrypt(json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode())
     now = now_ist().isoformat()
-    with _lock, _conn() as c:
-        c.execute(
-            """INSERT INTO sessions(user_key, channel, state, blob, created_at, updated_at)
-               VALUES (?,?,?,?,?,?)
-               ON CONFLICT(user_key) DO UPDATE SET state=excluded.state, blob=excluded.blob,
-               updated_at=excluded.updated_at""",
-            (user_key, channel, data.get("state", "AWAIT_CONSENT"), blob, now, now),
-        )
+    stmt = _upsert_insert(sessions).values(user_key=user_key, channel=channel,
+                                           state=data.get("state", "AWAIT_CONSENT"),
+                                           blob=blob, created_at=now, updated_at=now)
+    stmt = stmt.on_conflict_do_update(
+        index_elements=[sessions.c.user_key],
+        set_={"state": stmt.excluded.state, "blob": stmt.excluded.blob, "updated_at": stmt.excluded.updated_at},
+    )
+    with _write_lock(), _engine().begin() as c:
+        c.execute(stmt)
 
 
 def delete(user_key: str) -> bool:
-    with _lock, _conn() as c:
-        n = c.execute("DELETE FROM sessions WHERE user_key=?", (user_key,)).rowcount
-        c.execute("INSERT INTO consent_log VALUES (?,?,?,?)", (user_key, "deleted", "v1", now_ist().isoformat()))
+    with _write_lock(), _engine().begin() as c:
+        n = c.execute(sql_delete(sessions).where(sessions.c.user_key == user_key)).rowcount
+        c.execute(insert(consent_log).values(user_key=user_key, event="deleted", notice_version="v1",
+                                             at=now_ist().isoformat()))
     return n > 0
 
 
 def log_consent(user_key: str, event: str) -> None:
-    with _conn() as c:
-        c.execute("INSERT INTO consent_log VALUES (?,?,?,?)", (user_key, event, "v1", now_ist().isoformat()))
+    with _write_lock(), _engine().begin() as c:
+        c.execute(insert(consent_log).values(user_key=user_key, event=event, notice_version="v1",
+                                             at=now_ist().isoformat()))
 
 
 def seen_before(message_id: str) -> bool:
-    """Idempotency for webhooks: True if this message id was already processed."""
-    with _lock, _conn() as c:
-        try:
-            c.execute("INSERT INTO seen_messages VALUES (?,?)", (message_id, now_ist().isoformat()))
-            return False
-        except sqlite3.IntegrityError:
-            return True
+    """Idempotency for webhooks: True if this message id was already processed.
+
+    RETURNING gives a row only when the insert happened (rowcount isn't reliable for INSERT on PostgreSQL).
+    """
+    stmt = _upsert_insert(seen_messages).values(message_id=message_id, at=now_ist().isoformat())
+    stmt = stmt.on_conflict_do_nothing(index_elements=[seen_messages.c.message_id])
+    with _write_lock(), _engine().begin() as c:
+        return c.execute(stmt.returning(seen_messages.c.message_id)).first() is None
 
 
 def purge_expired() -> int:
     cutoff = (now_ist() - timedelta(days=settings.retention_days)).isoformat()
-    with _lock, _conn() as c:
-        n = c.execute("DELETE FROM sessions WHERE updated_at < ?", (cutoff,)).rowcount
-        c.execute("DELETE FROM seen_messages WHERE at < ?", ((now_ist() - timedelta(days=2)).isoformat(),))
+    seen_cutoff = (now_ist() - timedelta(days=2)).isoformat()
+    with _write_lock(), _engine().begin() as c:
+        n = c.execute(sql_delete(sessions).where(sessions.c.updated_at < cutoff)).rowcount
+        c.execute(sql_delete(seen_messages).where(seen_messages.c.at < seen_cutoff))
     return n
