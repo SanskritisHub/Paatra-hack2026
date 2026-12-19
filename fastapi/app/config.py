@@ -1,7 +1,7 @@
 import secrets
 from typing import Literal
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -10,11 +10,22 @@ class Settings(BaseSettings):
     app_env: Literal["development", "production"] = "development"
     database_url: str = "sqlite:///./starter.db"
     web_origin: str = "http://localhost:5173"
+    web_dist: str = ""  # built web app (web/dist) to serve from this origin; set in the production image
     jwt_secret: SecretStr | None = None
     use_ai: bool = False
     openai_api_key: SecretStr | None = None
     openai_model: str = "gpt-4.1-mini"
     monthly_limit: int = Field(default=100, ge=1)
+
+    @field_validator("database_url")
+    @classmethod
+    def _psycopg_driver(cls, url: str) -> str:
+        """Hosted PostgreSQL (Railway, Supabase) hands out postgres:// or postgresql:// URLs.
+        SQLAlchemy would then look for psycopg2, which isn't installed; name psycopg (v3) instead."""
+        for prefix in ("postgres://", "postgresql://"):
+            if url.startswith(prefix):
+                return "postgresql+psycopg://" + url.removeprefix(prefix)
+        return url
 
 
 settings = Settings()

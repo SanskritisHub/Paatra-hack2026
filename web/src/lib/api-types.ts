@@ -27,9 +27,22 @@ export type InputSpec =
   | { kind: 'consent'; options: ChoiceOption[] }
   | { kind: 'buttons'; options: ChoiceOption[]; allow_voice: boolean; allow_text: boolean }
   /** "Who-all" question: pick one or more people, sent as comma-joined values ("m2,m5"); exclusive options stand alone. */
-  | { kind: 'multi'; options: ChoiceOption[]; exclusive: ChoiceOption[]; allow_voice: boolean; allow_text: boolean }
+  | {
+      kind: 'multi'
+      options: ChoiceOption[]
+      exclusive: ChoiceOption[]
+      allow_voice: boolean
+      allow_text: boolean
+      /** After "Back": the answer being changed, ticked again so only the wrong part needs changing. */
+      previous?: { values: string[] }
+    }
   | { kind: 'number'; min: number; max: number; unit_hi: string; unit_en: string; allow_voice: boolean }
-  | { kind: 'members'; relations: { value: Relation; label_hi: string; label_en: string; default_sex: Sex | null }[] }
+  | {
+      kind: 'members'
+      relations: { value: Relation; label_hi: string; label_en: string; default_sex: Sex | null }[]
+      /** After "Back": the family being changed, filled in again. */
+      previous?: { members: { relation: Relation; age: number; sex: Sex | null }[] }
+    }
   | { kind: 'none' }
 
 /**
@@ -44,6 +57,9 @@ export interface VoiceProposal {
   values?: string[]
   /** members: the family as heard; sex is null when the person must pick it. */
   members?: { relation: Relation; age: number; sex: Sex | null }[]
+  /** Not understood: what this question needs instead (e.g. "a district name isn't enough: village or town?"). */
+  hint_hi?: string
+  hint_en?: string
 }
 
 export interface VoicePreview {
@@ -95,6 +111,92 @@ export interface ResultItem {
   source_title: string
   last_checked: string // YYYY-MM-DD
   verification: 'single_check_pending_second' | 'two_person_checked'
+  /** One status per documents_hi line, from the family's checked document photos (results only). */
+  doc_status?: DocStatusLine[]
+}
+
+// ---------------------------------------------------------------- Document check (M08)
+
+export type DocType =
+  | 'aadhaar' | 'pan' | 'voter_id' | 'bank_passbook' | 'income_certificate' | 'ration_card' | 'land_record'
+  | 'caste_certificate'
+
+/** ok / warning / problem: a checked document covers it. */
+export type DocState = 'ok' | 'warning' | 'problem'
+
+export interface DocStatusLine {
+  label_hi: string
+  /** not_checkable: forms, photos and other papers a photo check can't read. */
+  state: DocState | 'missing' | 'not_checkable'
+  doc_ids: string[]
+  /** "Every adult's Aadhaar": the adults still missing. */
+  missing_for: { member_id: string; label_hi: string; label_en: string }[]
+  types: (DocType | 'age_proof')[]
+  who: 'member' | 'anyone' | 'guardian' | 'adult_woman' | 'each_adult' | null
+}
+
+/** What was read from one photo and kept (never the photo, never a full ID number). */
+export interface CheckedDocument {
+  id: string
+  member_id: string
+  member_hi: string
+  member_en: string
+  doc_type: DocType
+  doc_hi: string
+  doc_en: string
+  name_hi: string | null
+  name_en: string | null
+  /** DD-MM-YYYY, or a year when only the year is printed. */
+  birth: string | null
+  sex: 'F' | 'M' | null
+  aadhaar_last4: string | null
+  state: DocState
+  at: string
+}
+
+export interface DocIssue {
+  code:
+    | 'name_mismatch' | 'name_differs' | 'name_inside_differs' | 'dob_mismatch' | 'age_mismatch' | 'wrong_person'
+    | 'same_person_twice' | 'expired' | 'aadhaar_unmasked'
+  /** problem: likely to stop the application · warning: may hold it up · tip: advice */
+  severity: 'problem' | 'warning' | 'tip'
+  member_id: string | null
+  doc_ids: string[]
+  text_hi: string
+  text_en: string
+  /** age_mismatch: the family can switch to the document's age (the rules run again). */
+  action: { kind: 'use_doc_age'; member_id: string; age: number } | null
+}
+
+export interface MissingDocument {
+  member_id: string | null
+  who_hi: string
+  who_en: string
+  doc_hi: string
+  doc_en: string
+  types: (DocType | 'age_proof')[]
+  schemes_hi: string[]
+}
+
+export interface DocumentsState {
+  /** The just-in-time note about photos was read and accepted. Uploads are refused until then. */
+  notice_accepted: boolean
+  members: { id: string; label_hi: string; label_en: string }[]
+  checked: CheckedDocument[]
+  issues: DocIssue[] // most serious first
+  missing: MissingDocument[] // for the top schemes
+  not_genuine_hi: string
+  not_genuine_en: string
+}
+
+/** The outcome of one uploaded photo. */
+export interface DocumentCheck {
+  status: 'checked' | 'retake' | 'not_a_document'
+  replaced?: boolean
+  text_hi: string
+  text_en: string
+  doc: CheckedDocument | null
+  issues: DocIssue[]
 }
 
 export interface UpcomingItem {
@@ -144,6 +246,12 @@ export interface TurnResponse {
   input: InputSpec
   progress: Progress
   results: Results | null
+  /** Document check: present whenever results are. */
+  documents?: DocumentsState | null
+  /** Only on POST /documents: what this photo showed. */
+  document_check?: DocumentCheck | null
+  /** True when "Back" (sending the text "वापस") can take the last answer back. */
+  can_undo?: boolean
   request_id: string
   debug: DebugInfo
 }
@@ -160,4 +268,8 @@ export type TurnRequest =
 //   POST   /api/v1/paatra/voice            multipart field "audio" (webm/ogg/wav, <= 1 MB, <= 30 s) -> TurnResponse
 //   GET    /api/v1/paatra/audio/{id}       -> audio/wav
 //   DELETE /api/v1/paatra/session          -> { deleted: true }
+//   POST   /api/v1/paatra/documents/notice -> TurnResponse   (accept the note about photos)
+//   POST   /api/v1/paatra/documents        multipart "image" (JPEG/PNG/WebP, <= 8 MB) + "member_id" -> TurnResponse
+//   DELETE /api/v1/paatra/documents/{id}   -> TurnResponse
+//   POST   /api/v1/paatra/documents/use-age body { member_id } -> TurnResponse (may ask questions again)
 // Every response carries the header X-Request-ID (also in TurnResponse.request_id).

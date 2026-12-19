@@ -5,8 +5,13 @@
 
 import type {
   ChatMessage,
+  CheckedDocument,
   ChoiceOption,
   DebugInfo,
+  DocIssue,
+  DocState,
+  DocumentCheck,
+  DocumentsState,
   DebugTurn,
   InputSpec,
   MemberInput,
@@ -351,9 +356,104 @@ const RESULTS: Results = {
 interface MockState {
   stage: 'consent' | number | 'results' | 'deleted'
   turns: DebugTurn[]
+  docNotice?: boolean
+  docs?: CheckedDocument[]
+  uploads?: number
 }
 
 let state: MockState = { stage: 'consent', turns: [] }
+
+// ---------------------------------------------------------------- document check (canned: each upload shows the next case)
+
+const DOC_MEMBERS = [
+  { id: 'm1', label_hi: 'आप (34 वर्ष)', label_en: 'you (34)' },
+  { id: 'm2', label_hi: 'पति (38 वर्ष)', label_en: 'your husband (38)' },
+  { id: 'm3', label_hi: 'सास (67 वर्ष)', label_en: 'your mother-in-law (67)' },
+]
+
+const DOC_CASES: Omit<CheckedDocument, 'id' | 'member_id' | 'member_hi' | 'member_en' | 'at' | 'state'>[] = [
+  { doc_type: 'aadhaar', doc_hi: 'आधार कार्ड', doc_en: 'Aadhaar card', name_hi: 'कमला देवी', name_en: 'Kamla Devi', birth: '10-05-1992', sex: 'F', aadhaar_last4: '4821' },
+  { doc_type: 'bank_passbook', doc_hi: 'बैंक पासबुक', doc_en: 'bank passbook', name_hi: null, name_en: 'Kamala Devi', birth: null, sex: null, aadhaar_last4: null },
+  { doc_type: 'pan', doc_hi: 'पैन कार्ड', doc_en: 'PAN card', name_hi: null, name_en: 'SUNITA SHARMA', birth: '10-05-1993', sex: null, aadhaar_last4: null },
+]
+
+function mockIssues(docs: CheckedDocument[]): DocIssue[] {
+  const by = (t: string) => docs.find((d) => d.doc_type === t)
+  const aadhaar = by('aadhaar')
+  const out: DocIssue[] = []
+  const pan = by('pan')
+  if (aadhaar && pan) {
+    out.push({
+      code: 'name_mismatch', severity: 'problem', member_id: pan.member_id, doc_ids: [aadhaar.id, pan.id], action: null,
+      text_hi: `${pan.member_hi}: आधार कार्ड पर नाम “Kamla Devi” है, पर पैन कार्ड पर “SUNITA SHARMA”। ये अलग नाम लगते हैं — क्या दोनों दस्तावेज़ इन्हीं के हैं?`,
+      text_en: `${pan.member_en}: the Aadhaar says “Kamla Devi” but the PAN says “SUNITA SHARMA”. These look like different names.`,
+    })
+  }
+  const passbook = by('bank_passbook')
+  if (aadhaar && passbook) {
+    out.push({
+      code: 'name_differs', severity: 'warning', member_id: passbook.member_id, doc_ids: [aadhaar.id, passbook.id], action: null,
+      text_hi: `${passbook.member_hi}: आधार कार्ड पर “Kamla Devi”, बैंक पासबुक पर “Kamala Devi” — नाम की स्पेलिंग अलग है। बैंक पासबुक में नाम आधार जैसा अपनी बैंक शाखा में ठीक करवाएँ।`,
+      text_en: `${passbook.member_en}: the Aadhaar says “Kamla Devi”, the passbook “Kamala Devi” — the spelling is different. Get the passbook corrected at your bank branch.`,
+    })
+  }
+  if (aadhaar?.member_id === 'm3') {
+    out.push({
+      code: 'age_mismatch', severity: 'warning', member_id: 'm3', doc_ids: [aadhaar.id],
+      action: { kind: 'use_doc_age', member_id: 'm3', age: 34 },
+      text_hi: 'सास (67 वर्ष): आपने उम्र 67 वर्ष बताई थी, पर आधार कार्ड के अनुसार 34 वर्ष है।',
+      text_en: 'Your mother-in-law: you told us 67, but by the Aadhaar the age is 34.',
+    })
+  }
+  return out
+}
+
+function mockDocuments(): DocumentsState {
+  const docs = state.docs ?? []
+  const issues = mockIssues(docs)
+  const stateOf = (id: string): DocState =>
+    issues.some((i) => i.severity === 'problem' && i.doc_ids.includes(id))
+      ? 'problem'
+      : issues.some((i) => i.severity === 'warning' && i.doc_ids.includes(id))
+        ? 'warning'
+        : 'ok'
+  const has = (t: string) => docs.some((d) => d.doc_type === t)
+  return {
+    notice_accepted: Boolean(state.docNotice),
+    members: DOC_MEMBERS,
+    checked: docs.map((d) => ({ ...d, state: stateOf(d.id) })),
+    issues,
+    missing: [
+      ...(has('aadhaar') ? [] : [{ member_id: 'm3', who_hi: 'सास (67 वर्ष)', who_en: 'your mother-in-law (67)', doc_hi: 'आधार कार्ड', doc_en: 'Aadhaar card', types: ['aadhaar' as const], schemes_hi: ['वृद्धावस्था पेंशन योजना (उ.प्र.)'] }]),
+      { member_id: null, who_hi: 'परिवार में किसी का', who_en: 'anyone in the family', doc_hi: 'आय प्रमाण पत्र', doc_en: 'income certificate', types: ['income_certificate'], schemes_hi: ['वृद्धावस्था पेंशन योजना (उ.प्र.)'] },
+    ],
+    not_genuine_hi: 'हम यह नहीं जाँच सकते कि दस्तावेज़ असली है या नहीं — हम सिर्फ़ छपी जानकारी मिलाते हैं।',
+    not_genuine_en: "We can't tell whether a document is genuine — we only compare what is printed on it.",
+  }
+}
+
+function mockUpload(memberId: string): DocumentCheck {
+  const n = state.uploads ?? 0
+  state.uploads = n + 1
+  if (n % 4 === 3) {
+    return {
+      status: 'retake', doc: null, issues: [],
+      text_hi: 'फ़ोटो ठीक से नहीं पढ़ी जा सकी (फ़ोटो धुंधली है)। दस्तावेज़ को समतल जगह पर रखें और दिन की रोशनी में सीधी फ़ोटो लें।',
+      text_en: 'The photo could not be read properly (the photo is blurred). Put the document flat and take the photo in daylight.',
+    }
+  }
+  const m = DOC_MEMBERS.find((x) => x.id === memberId) ?? DOC_MEMBERS[0]
+  const doc: CheckedDocument = { ...DOC_CASES[n % 4], id: `d${n}`, member_id: m.id, member_hi: m.label_hi, member_en: m.label_en, at: now(), state: 'ok' }
+  state.docs = [...(state.docs ?? []).filter((d) => !(d.member_id === m.id && d.doc_type === doc.doc_type)), doc]
+  const docs = mockDocuments()
+  const mine = docs.issues.filter((i) => i.doc_ids.includes(doc.id))
+  const shown = docs.checked.find((d) => d.id === doc.id) ?? doc
+  return {
+    status: 'checked', doc: shown, issues: mine,
+    text_hi: mine.length ? `${m.label_hi} का ${doc.doc_hi} जाँचा — ${mine.length} बात ठीक करनी है।` : `${m.label_hi} का ${doc.doc_hi} जाँचा — कोई गड़बड़ी नहीं मिली।`,
+    text_en: mine.length ? `Checked ${m.label_en}'s ${doc.doc_en} — ${mine.length} to fix.` : `Checked ${m.label_en}'s ${doc.doc_en} — nothing wrong found.`,
+  }
+}
 
 function currentInput(): InputSpec {
   if (state.stage === 'consent') return CONSENT
@@ -396,9 +496,14 @@ function respond(requestId: string, messages: ChatMessage[], results: Results | 
     input: currentInput(),
     progress: progress(),
     results,
+    documents: state.stage === 'results' ? mockDocuments() : null,
     request_id: requestId,
     debug: debug(),
   }
+}
+
+function resultsNow(): Results {
+  return { ...RESULTS, summary_audio_url: getToneUrl() }
 }
 
 function askCurrent(): ChatMessage[] {
@@ -570,5 +675,32 @@ export const mockApi: PaatraApi = {
     await wait(jitter(400))
     state = { stage: 'deleted', turns: [] }
     return { deleted: true }
+  },
+
+  async acceptDocNotice() {
+    await wait(jitter(300))
+    state.docNotice = true
+    return respond(rid(), [], resultsNow())
+  },
+
+  async uploadDocument(_image, _filename, memberId) {
+    await wait(jitter(1600))
+    const requestId = rid()
+    if (!state.docNotice) throw new ApiError('HTTP 409', 409, requestId, 'Please read the note about photos first.')
+    log(requestId, 'doc_read', 'groq', jitter(1300), 0.15)
+    const check = mockUpload(memberId)
+    return { ...respond(requestId, [], resultsNow()), document_check: check }
+  },
+
+  async deleteDocument(id) {
+    await wait(jitter(300))
+    state.docs = (state.docs ?? []).filter((d) => d.id !== id)
+    return respond(rid(), [], resultsNow())
+  },
+
+  async useDocumentAge() {
+    await wait(jitter(700))
+    const requestId = rid()
+    return respond(requestId, [bot('ठीक है — उम्र दस्तावेज़ के अनुसार बदल दी। (नमूना)', 'Okay — age changed to the document’s. (mock)')], resultsNow())
   },
 }

@@ -1,3 +1,5 @@
+# Database only (usual local development; run uvicorn on your machine):   docker compose up -d db
+# Database and API in containers:                                          docker compose up --build
 services:
   db:
     image: postgres:16-alpine
@@ -5,6 +7,7 @@ services:
       POSTGRES_USER: starter
       POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
       POSTGRES_DB: starter
+    ports: ["127.0.0.1:${DB_PORT:-5432}:5432"]  # this machine only, never the network
     volumes:
       - database:/var/lib/postgresql/data
     healthcheck:
@@ -14,12 +17,17 @@ services:
       retries: 15
   api:
     build: .
-    ports: ["127.0.0.1:8000:8000"]
+    ports: ["127.0.0.1:${API_PORT:-8000}:8000"]
     env_file: .env
     environment:
       DATABASE_URL: postgresql+psycopg://starter:${DB_PASSWORD}@db:5432/starter
+    volumes:
+      - audio_cache:/srv/data/audio_cache  # question audio, reused across restarts
+      - logs:/srv/logs
     depends_on:
       db:
         condition: service_healthy
 volumes:
   database:
+  audio_cache:
+  logs:

@@ -11,6 +11,13 @@
 # group: schemes in the same group can't be taken together by one person (shown as alternatives).
 # rank_value_inr: yearly rupee value used for ranking (cash per year; one-time amounts as-is;
 #   insurance/health cover counted at 1% of cover). Explained to the user in rank_basis_hi.
+# doc_checks: one entry per documents_hi line, saying which photo-checked document covers it (M08).
+#   null = can't be checked from a photo (forms, photos, MCP card...). types: any of rules.DOC_TYPES, or
+#   age_proof (an Aadhaar, voter ID or PAN that prints a birth date or age). who: whose document it must be:
+#   member (the person the scheme is for; default for member schemes), anyone (anyone in the family; default
+#   for household schemes and for ration card, land record and income certificate), guardian (any adult:
+#   a girl's scheme paid to her mother's account), adult_woman, each_adult.
+#   This only maps the documents_hi text already sourced above; it adds no new eligibility rule.
 
 rules_version: "2026-12-19.1"
 
@@ -34,6 +41,7 @@ schemes:
     benefit_hi: "₹6,000 प्रति वर्ष, ₹2,000 की तीन किस्तों में, आधार से जुड़े बैंक खाते में (एक परिवार को एक ही भुगतान)।"
     benefit_en: "₹6,000 a year in three ₹2,000 instalments to an Aadhaar-seeded bank account (one payment per family)."
     documents_hi: ["आधार कार्ड", "बैंक खाता संख्या और IFSC", "ज़मीन का रिकॉर्ड (खतौनी/खसरा)", "फ़ार्मर आईडी (नए पंजीकरण के लिए)"]
+    doc_checks: [{types: [aadhaar]}, {types: [bank_passbook]}, {types: [land_record]}, null]
     how_to_apply_hi: "pmkisan.gov.in पर 'New Farmer Registration', PM-KISAN ऐप, नज़दीकी CSC, या लेखपाल/राजस्व अधिकारी के पास। eKYC ज़रूरी है।"
     actions_hi: ["पहले से पंजीकृत हैं या नहीं, pmkisan.gov.in पर 'Know Your Status' से देखें।"]
     conflicts_hi: ["परिवार (पति, पत्नी, नाबालिग बच्चे) में एक ही व्यक्ति को भुगतान मिलता है।"]
@@ -65,6 +73,7 @@ schemes:
     benefit_hi: "₹1,000 प्रति माह, तिमाही किस्तों में सीधे बैंक खाते में।"
     benefit_en: "₹1,000 a month, paid quarterly by DBT."
     documents_hi: ["आधार कार्ड", "तहसील से आय प्रमाण पत्र", "उम्र का प्रमाण", "बैंक पासबुक", "पासपोर्ट साइज़ फ़ोटो", "परिवार रजिस्टर की नकल (ग्रामीण)"]
+    doc_checks: [{types: [aadhaar]}, {types: [income_certificate]}, {types: [age_proof]}, {types: [bank_passbook]}, null, null]
     how_to_apply_hi: "sspy-up.gov.in पर ऑनलाइन, या जन सेवा केंद्र / CSC से। सत्यापन BDO (गाँव) या SDM (शहर) करते हैं।"
     actions_hi: ["आय सीमा परिवार की आय पर मानी गई है; तहसील का आय प्रमाण पत्र अंतिम है।"]
     conflicts_hi: ["वृद्धावस्था, निराश्रित महिला और दिव्यांग पेंशन में से एक ही मिल सकती है।"]
@@ -91,6 +100,7 @@ schemes:
     benefit_hi: "₹1,000 प्रति माह, सीधे बैंक खाते में।"
     benefit_en: "₹1,000 a month by DBT."
     documents_hi: ["आधार कार्ड", "आय प्रमाण पत्र", "उम्र का प्रमाण", "बैंक पासबुक", "पासपोर्ट साइज़ फ़ोटो", "पति का मृत्यु प्रमाण पत्र (संभावित)"]
+    doc_checks: [{types: [aadhaar]}, {types: [income_certificate]}, {types: [age_proof]}, {types: [bank_passbook]}, null, null]
     how_to_apply_hi: "sspy-up.gov.in पर ऑनलाइन, या जन सेवा केंद्र / CSC से। ज़िला प्रोबेशन अधिकारी कार्यालय से जानकारी लें।"
     actions_hi: ["पुनर्विवाह और दूसरी पेंशन के नियम की आधिकारिक पुष्टि बाकी है — आवेदन से पहले पूछें।"]
     conflicts_hi: ["वृद्धावस्था, निराश्रित महिला और दिव्यांग पेंशन में से एक ही मिल सकती है।"]
@@ -123,6 +133,7 @@ schemes:
     benefit_hi: "₹1,000 प्रति माह सीधे बैंक खाते में (₹1,500 की घोषणा 3 दिसंबर 2026 को हुई, शासनादेश अभी नहीं मिला)।"
     benefit_en: "₹1,000 a month by DBT (₹1,500 announced 3 Dec 2026; no government order yet)."
     documents_hi: ["मुख्य चिकित्साधिकारी (CMO) का दिव्यांग प्रमाण पत्र (40% या अधिक)", "आय प्रमाण पत्र", "आधार कार्ड", "बैंक पासबुक", "पासपोर्ट साइज़ फ़ोटो", "ग्राम पंचायत का प्रस्ताव (ग्रामीण)"]
+    doc_checks: [null, {types: [income_certificate]}, {types: [aadhaar]}, {types: [bank_passbook]}, null, null]
     how_to_apply_hi: "sspy-up.gov.in पर ऑनलाइन, या किसी जन सुविधा केंद्र / CSC से।"
     actions_hi: []
     conflicts_hi: ["वृद्धावस्था, निराश्रित महिला और दिव्यांग पेंशन में से एक ही मिल सकती है।"]
@@ -151,6 +162,7 @@ schemes:
     benefit_hi: "दुर्घटना में मृत्यु या पूर्ण दिव्यांगता पर ₹2 लाख, आंशिक दिव्यांगता पर ₹1 लाख। प्रीमियम सिर्फ़ ₹20 प्रति वर्ष (खाते से अपने-आप कटता है)।"
     benefit_en: "₹2 lakh for accidental death/total disability, ₹1 lakh partial. Premium ₹20 a year by auto-debit."
     documents_hi: ["सहमति-सह-घोषणा फ़ॉर्म", "बैंक/डाकघर खाता", "आधार (KYC)"]
+    doc_checks: [null, {types: [bank_passbook]}, {types: [aadhaar]}]
     how_to_apply_hi: "जिस बैंक शाखा/डाकघर में खाता है वहाँ, बैंक मित्र (BC) से, या jansuraksha.gov.in पोर्टल पर।"
     actions_hi: ["पहले से जुड़े हैं या नहीं, पासबुक में मई-जून की ₹20 कटौती देखें।"]
     conflicts_hi: []
@@ -179,6 +191,7 @@ schemes:
     benefit_hi: "किसी भी कारण से मृत्यु पर ₹2 लाख (नए सदस्य के पहले 30 दिन सिर्फ़ दुर्घटना कवर)। प्रीमियम ₹436 प्रति वर्ष; दिसंबर-फ़रवरी में जुड़ने पर ₹228।"
     benefit_en: "₹2 lakh life cover (first 30 days accident only). Premium ₹436/yr; ₹228 if joining Dec–Feb."
     documents_hi: ["सहमति-सह-घोषणा फ़ॉर्म", "बैंक/डाकघर खाता", "आधार (KYC)"]
+    doc_checks: [null, {types: [bank_passbook]}, {types: [aadhaar]}]
     how_to_apply_hi: "बैंक शाखा, डाकघर, बैंक मित्र (BC) या jansuraksha.gov.in पोर्टल पर।"
     actions_hi: []
     conflicts_hi: []
@@ -204,6 +217,7 @@ schemes:
     benefit_hi: "60 वर्ष के बाद ₹1,000 से ₹5,000 तक की गारंटीड मासिक पेंशन (चुनी गई राशि के अनुसार)। मासिक अंशदान उम्र पर निर्भर: 18 वर्ष पर ₹42 से।"
     benefit_en: "Guaranteed ₹1,000–5,000 monthly pension after 60; monthly contribution depends on age (from ₹42 at 18)."
     documents_hi: ["बचत बैंक/डाकघर खाता", "आधार", "नामांकित (नॉमिनी) का विवरण"]
+    doc_checks: [{types: [bank_passbook]}, {types: [aadhaar]}, null]
     how_to_apply_hi: "जिस बैंक/डाकघर में बचत खाता है वहाँ, या e-APY से। हेल्पलाइन 1800-110-069।"
     actions_hi: ["40वें जन्मदिन तक ही जुड़ सकते हैं।"]
     conflicts_hi: ["जिसने कभी भी आयकर भरा है (1 अक्टूबर 2022 से), वह नया खाता नहीं खोल सकता।"]
@@ -228,6 +242,7 @@ schemes:
     benefit_hi: "बिना जमा राशि का LPG कनेक्शन (सरकार ₹2,050 देती है), पहला रिफ़िल और चूल्हा मुफ़्त; रिफ़िल पर ₹300 सब्सिडी (वर्ष में कितने रिफ़िल, वितरक से पूछें)।"
     benefit_en: "Deposit-free LPG connection (₹2,050 paid by Govt), free first refill and stove; ₹300 subsidy per refill (cap: ask distributor)."
     documents_hi: ["KYC फ़ॉर्म", "आवेदक महिला का आधार", "राशन कार्ड / परिवार का दस्तावेज़", "परिवार के वयस्कों का आधार", "बैंक पासबुक", "वंचन घोषणा (Deprivation Declaration)"]
+    doc_checks: [null, {types: [aadhaar], who: adult_woman}, {types: [ration_card]}, {types: [aadhaar], who: each_adult}, {types: [bank_passbook], who: adult_woman}, null]
     how_to_apply_hi: "pmuy.gov.in पर ऑनलाइन, नज़दीकी LPG वितरक के पास, या CSC (₹20 शुल्क)। हेल्पलाइन 14438।"
     actions_hi: ["कनेक्शन परिवार की वयस्क महिला के नाम पर मिलता है।", "नए कनेक्शन का कोटा लगभग भर चुका है (सितंबर 2026) — वितरक से उपलब्धता पूछें।"]
     conflicts_hi: ["एक परिवार में एक ही LPG कनेक्शन।"]
@@ -250,6 +265,7 @@ schemes:
     benefit_hi: "70 वर्ष या अधिक के हर व्यक्ति को, आय कुछ भी हो, ₹5 लाख तक का कैशलेस अस्पताल इलाज प्रति वर्ष।"
     benefit_en: "Cashless hospital care up to ₹5 lakh a year for everyone aged 70+, regardless of income."
     documents_hi: ["आधार कार्ड"]
+    doc_checks: [{types: [aadhaar]}]
     how_to_apply_hi: "नज़दीकी सूचीबद्ध अस्पताल, आयुष्मान ऐप या beneficiary.nha.gov.in। हेल्पलाइन 14555।"
     actions_hi: ["CGHS/ECHS/CAPF वाले बुज़ुर्गों को एक योजना चुननी होती है।"]
     conflicts_hi: []
@@ -272,6 +288,7 @@ schemes:
     benefit_hi: "सूची में शामिल परिवार को ₹5 लाख तक का कैशलेस अस्पताल इलाज प्रति वर्ष।"
     benefit_en: "Cashless hospital care up to ₹5 lakh per family per year, for families on the beneficiary list."
     documents_hi: ["आधार कार्ड या राशन कार्ड"]
+    doc_checks: [{types: [aadhaar, ration_card]}]
     how_to_apply_hi: "beneficiary.nha.gov.in, आयुष्मान ऐप, सूचीबद्ध अस्पताल या 14555 पर कॉल करके नाम जाँचें।"
     actions_hi: ["यह योजना सरकारी सूची से तय होती है, सवालों से नहीं — beneficiary.nha.gov.in या 14555 पर अपना नाम जाँचें।"]
     conflicts_hi: []
@@ -300,6 +317,7 @@ schemes:
     benefit_hi: "6 चरणों में कुल ₹25,000: जन्म ₹5,000 · टीकाकरण ₹2,000 · कक्षा 1 ₹3,000 · कक्षा 6 ₹3,000 · कक्षा 9 ₹5,000 · स्नातक/डिप्लोमा ₹7,000 (पहले माँ के खाते में)।"
     benefit_en: "₹25,000 over 6 stages: birth ₹5,000, vaccination ₹2,000, Class 1 ₹3,000, Class 6 ₹3,000, Class 9 ₹5,000, degree/diploma ₹7,000."
     documents_hi: ["आय प्रमाण पत्र संख्या (अनिवार्य, फ़रवरी 2026 से)", "बैंक पासबुक", "निवास प्रमाण (राशन/आधार/वोटर कार्ड आदि)", "बालिका की फ़ोटो", "चरण के अनुसार: टीकाकरण कार्ड / U-DISE वाला दाखिला प्रमाण / मार्कशीट"]
+    doc_checks: [{types: [income_certificate]}, {types: [bank_passbook], who: guardian}, {types: [ration_card, aadhaar, voter_id], who: anyone}, null, null]
     how_to_apply_hi: "mksy.up.gov.in पर माता/पिता द्वारा, CSC, आंगनबाड़ी कार्यकर्ता या e-District से।"
     actions_hi: ["एक परिवार की अधिकतम दो बेटियों को लाभ (जुड़वाँ का अपवाद)।"]
     conflicts_hi: []
@@ -330,6 +348,7 @@ schemes:
     benefit_hi: "पहले बच्चे पर ₹5,000 दो किस्तों में (₹3,000 + ₹2,000); दूसरी संतान बेटी हो तो ₹6,000 एक किस्त में।"
     benefit_en: "First child ₹5,000 in two instalments; second child, if a girl, ₹6,000 in one instalment."
     documents_hi: ["मातृ एवं शिशु सुरक्षा (MCP) कार्ड", "आधार (सहमति सहित)", "बैंक/डाकघर खाता", "मोबाइल नंबर"]
+    doc_checks: [null, {types: [aadhaar]}, {types: [bank_passbook]}, null]
     how_to_apply_hi: "नज़दीकी आंगनबाड़ी केंद्र / आशा से, या pmmvy.wcd.gov.in / UMANG पर।"
     actions_hi: []
     conflicts_hi: []

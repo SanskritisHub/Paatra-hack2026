@@ -23,6 +23,14 @@ DEV_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
 YES = {"हाँ", "हां", "हा", "हाँजी", "हांजी", "जी", "जीहाँ", "जीहां", "बिल्कुल", "yes", "haan", "han", "ha", "ji", "y"}
 NO = {"नहीं", "नही", "ना", "नो", "नहि", "no", "nahi", "nahin", "nai", "n"}
 
+DECLINE = "__decline__"  # "I'd rather not say": the fact stays unknown
+# Said instead of an answer. "पता नहीं" contains "नहीं", so these are checked before yes/no words,
+# or "don't know" would be saved as "No".
+DONT_KNOW_PHRASES = ("पता नहीं", "पता नही", "नहीं पता", "नही पता", "मालूम नहीं", "नहीं मालूम", "पक्का नहीं",
+                     "don't know", "dont know", "not sure", "pata nahi", "pata nahin")
+DECLINE_PHRASES = ("नहीं बताना", "बताना नहीं", "नहीं बताएँगे", "नहीं बताऊँगा", "नहीं बताऊँगी", "नहीं बता सकते",
+                   "नहीं बताते", "prefer not", "rather not")
+
 RELATION_WORDS = {
     "self": ["मैं", "मै", "खुद", "स्वयं", "me", "self"],
     "husband": ["पति", "husband", "pati"],
@@ -57,6 +65,28 @@ def norm(text: str) -> str:
     return re.sub(r"\s+", " ", t).strip()
 
 
+def _soft(text: str) -> str:
+    """Like norm() but keeps punctuation, so "नहीं, पता है" (no, I know) is not read as "नहीं पता"."""
+    t = unicodedata.normalize("NFC", fold(text)).translate(DEV_DIGITS).lower().replace("’", "'")
+    return re.sub(r"\s+", " ", t).strip()
+
+
+@lru_cache(maxsize=1)
+def _unsure_phrases() -> tuple[tuple[str, ...], tuple[str, ...]]:
+    return tuple(_soft(p) for p in DECLINE_PHRASES), tuple(_soft(p) for p in DONT_KNOW_PHRASES)
+
+
+def unsure_kind(text: str) -> str | None:
+    """'decline' for "I'd rather not say", 'dont_know' for "I don't know", None for anything else."""
+    t = _soft(text)
+    decline, dont_know = _unsure_phrases()
+    if any(p in t for p in decline):
+        return "decline"
+    if any(p in t for p in dont_know):
+        return "dont_know"
+    return None
+
+
 def label_parts(label: str) -> list[str]:
     """The words a person would say for a button: "शहर / कस्बा" -> ["शहर", "कस्बा"];
     "सास (67 वर्ष)" -> ["सास"]; "हाँ — 2019 के बाद खरीदी" -> ["हाँ"]."""
@@ -74,6 +104,11 @@ def match_option(text: str, options: list[dict]) -> str | None:
     for o in options:
         if t in (norm(o["label_hi"]), norm(o["label_en"]), norm(str(o["value"]))):
             return o["value"]
+    unsure = unsure_kind(text)
+    if unsure:  # the question's own "don't know" / "prefer not to say" button, or nothing: never a guess
+        values = {str(o["value"]) for o in options}
+        order = (DECLINE, "dont_know") if unsure == "decline" else ("dont_know", DECLINE)
+        return next((v for v in order if v in values), None)
     # A sentence that contains exactly one option's words: "हम गाँव में रहते हैं" -> गाँव.
     padded = f" {t} "
     hits = {o["value"] for o in options if any(f" {p} " in padded for p in label_parts(o["label_hi"]))}
@@ -115,11 +150,12 @@ def _member_patterns() -> tuple[dict[str, str], re.Pattern, re.Pattern]:
 
 
 def infer_self_sex(members: list[dict]) -> list[dict]:
-    """A respondent who lists a husband is a woman; one who lists a wife is a man. Only fills an unknown."""
+    """A respondent who lists a husband is a woman; one who lists a wife is a man. Only fills an unknown;
+    if neither is listed it stays None, and the interview asks (some schemes are only for women)."""
     rels = {m["relation"] for m in members}
     for m in members:
         if m["relation"] == "self" and m.get("sex") in (None, "O"):
-            m["sex"] = "F" if "husband" in rels else "M" if "wife" in rels else "O"
+            m["sex"] = "F" if "husband" in rels else "M" if "wife" in rels else None
     return members
 
 
@@ -198,8 +234,35 @@ def match_members_multi(text: str, options: list[dict], exclusive: list[dict], m
     return picked or None
 
 
+# Groq answers these when the key itself is the problem (invalid, no access, rate limited): only then
+# is the next backup key worth trying. Bad input or a Groq outage fails the same on every key.
+_GROQ_KEY_REJECTED = {401, 403, 429}
+
+
+def _groq_keys() -> list[str]:
+    keys = [settings.groq_api_key.get_secret_value()] if settings.groq_api_key else []
+    if settings.groq_api_key_backups:
+        keys += [k.strip() for k in settings.groq_api_key_backups.get_secret_value().split(",")]
+    return [k for k in dict.fromkeys(keys) if k]
+
+
+def _groq_post(stage: str, body: dict) -> httpx.Response | None:
+    """POST to Groq with the main key; move to the next backup key only when a key is rejected."""
+    keys = _groq_keys()
+    for i, key in enumerate(keys):
+        try:
+            r = httpx.post("https://api.groq.com/openai/v1/chat/completions",
+                           headers={"Authorization": f"Bearer {key}"}, json=body, timeout=20)
+        except httpx.HTTPError:
+            return None
+        if r.status_code not in _GROQ_KEY_REJECTED or i == len(keys) - 1:
+            return r
+        log_event("groq_key_fallback", stage=stage, status=r.status_code, operation=f"key_{i + 2}")
+    return None
+
+
 def _groq(system: str, user: str, schema: dict, stage: str) -> dict | None:
-    if not settings.groq_api_key:
+    if not _groq_keys():
         return None
     body = {
         "model": settings.groq_model,
@@ -209,13 +272,8 @@ def _groq(system: str, user: str, schema: dict, stage: str) -> dict | None:
         "response_format": {"type": "json_schema", "json_schema": {"name": stage, "schema": schema, "strict": True}},
     }
     with Timer() as t:
-        try:
-            r = httpx.post("https://api.groq.com/openai/v1/chat/completions",
-                           headers={"Authorization": f"Bearer {settings.groq_api_key.get_secret_value()}"},
-                           json=body, timeout=20)
-            ok = r.status_code == 200
-        except httpx.HTTPError:
-            ok, r = False, None
+        r = _groq_post(stage, body)
+        ok = r is not None and r.status_code == 200
     usage = (r.json().get("usage") if ok else None) or {}
     pin, pout = usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0)
     record_cost(stage=stage, price_key="groq_gpt_oss_120b_input", units=pin, duration_ms=t.ms, ok=ok,
@@ -239,7 +297,8 @@ SYSTEM_OPTION = (
 )
 
 
-def llm_match_option(question_hi: str, options: list[dict], answer: str) -> str | None:
+def llm_match_option(question_hi: str, options: list[dict], answer: str, note: str | None = None) -> str | None:
+    """note: the question's own rule for the model, e.g. that a district name alone doesn't answer it."""
     values = [str(o["value"]) for o in options]
     schema = {
         "type": "object", "additionalProperties": False,
@@ -248,7 +307,8 @@ def llm_match_option(question_hi: str, options: list[dict], answer: str) -> str 
         "required": ["value", "evidence"],
     }
     opts = "\n".join(f"- {o['value']}: {o['label_hi']} / {o['label_en']}" for o in options)
-    out = _groq(SYSTEM_OPTION, f"Question: {question_hi}\nOptions:\n{opts}\nAnswer: {answer}", schema, "extract")
+    rule = f"Rule for this question: {note}\n" if note else ""
+    out = _groq(SYSTEM_OPTION, f"Question: {question_hi}\n{rule}Options:\n{opts}\nAnswer: {answer}", schema, "extract")
     if not out or out.get("value") not in values:
         return None
     if norm(out.get("evidence", "")) not in norm(answer):

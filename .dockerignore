@@ -1,0 +1,19 @@
+# Build context of the root Dockerfile: only web/ and fastapi/ are sent, never secrets or local data.
+*
+!web
+!fastapi
+
+web/node_modules
+web/dist
+fastapi/.venv
+fastapi/tests
+fastapi/reports
+fastapi/logs
+fastapi/scripts
+fastapi/data/audio_cache
+**/.env*
+**/*.db
+**/*.db-*
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache

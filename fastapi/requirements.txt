@@ -12,3 +12,5 @@ httpx>=0.28,<1
 cryptography>=51,<52
 twilio>=9.14,<10
 PyYAML>=6,<7
+Pillow>=13,<14  # document photos: check, rotate and shrink in memory (M08)
+python-multipart>=0.0.20,<0.1  # FastAPI needs it for voice uploads and the Twilio webhook form

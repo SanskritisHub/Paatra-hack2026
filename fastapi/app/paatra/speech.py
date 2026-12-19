@@ -14,6 +14,7 @@ import glob
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import time
@@ -71,10 +72,36 @@ def to_wav_16k(data: bytes) -> tuple[bytes, float]:
     return wav, seconds
 
 
+# Sarvam answers these when the key itself is the problem (invalid, out of credits, rate limited):
+# only then is the next backup key worth trying. Bad input or a Sarvam outage fails the same on every key.
+_KEY_REJECTED = {401, 402, 403, 429}
+
+
+def _sarvam_keys() -> list[str]:
+    keys = [settings.sarvam_api_key.get_secret_value()] if settings.sarvam_api_key else []
+    if settings.sarvam_api_key_backups:
+        keys += [k.strip() for k in settings.sarvam_api_key_backups.get_secret_value().split(",")]
+    return [k for k in dict.fromkeys(keys) if k]
+
+
+def _sarvam_post(stage: str, path: str, **kwargs) -> httpx.Response | None:
+    """POST to Sarvam with the main key; move to the next backup key only when a key is rejected."""
+    keys = _sarvam_keys()
+    for i, key in enumerate(keys):
+        try:
+            r = httpx.post(f"{SARVAM}{path}", headers={"api-subscription-key": key}, timeout=30, **kwargs)
+        except httpx.HTTPError:
+            return None
+        if r.status_code not in _KEY_REJECTED or i == len(keys) - 1:
+            return r
+        log_event("sarvam_key_fallback", stage=stage, status=r.status_code, operation=f"key_{i + 2}")
+    return None
+
+
 def transcribe(audio: bytes, keyterms: list[str] | None = None) -> str:
     """Hindi speech to text. keyterms (saaras:v4 only) bias recognition toward the answers this
     question expects, e.g. "गाँव", "शहर" or relation words; they don't force them."""
-    if not settings.sarvam_api_key:
+    if not _sarvam_keys():
         raise SpeechError("stt_not_configured")
     if len(audio) > MAX_UPLOAD_BYTES * 3:
         raise SpeechError("audio_too_large")
@@ -82,17 +109,14 @@ def transcribe(audio: bytes, keyterms: list[str] | None = None) -> str:
     if seconds < 0.3:
         raise SpeechError("audio_too_short")
     with Timer() as t:
-        try:
-            r = httpx.post(
-                f"{SARVAM}/speech-to-text",
-                headers={"api-subscription-key": settings.sarvam_api_key.get_secret_value()},
-                files={"file": ("note.wav", wav, "audio/wav")},
-                data=_stt_form(keyterms),
-                timeout=30,
-            )
-            ok = r.status_code == 200
-        except httpx.HTTPError:
-            ok, r = False, None
+        form = _stt_form(keyterms)
+        r = _sarvam_post("stt", "/speech-to-text", files={"file": ("note.wav", wav, "audio/wav")}, data=form)
+        if r is not None and r.status_code == 400 and "keyterms" in form:
+            # The expected words only help; if Sarvam refuses them, the person's answer still matters more.
+            log_event("degrade", stage="stt", error_code="keyterms_rejected")
+            form.pop("keyterms")
+            r = _sarvam_post("stt", "/speech-to-text", files={"file": ("note.wav", wav, "audio/wav")}, data=form)
+        ok = r is not None and r.status_code == 200
     record_cost(stage="stt", price_key="sarvam_stt", units=seconds, duration_ms=t.ms, ok=ok,
                 model=settings.sarvam_stt_model, error_code=None if ok else f"http_{getattr(r, 'status_code', 'err')}")
     if not ok:
@@ -100,28 +124,30 @@ def transcribe(audio: bytes, keyterms: list[str] | None = None) -> str:
     return (r.json().get("transcript") or "").strip()
 
 
+def _keyterm_parts(term: str) -> list[str]:
+    """Sarvam rejects a keyterm containing ',' or ';' (HTTP 400, "send each keyterm as a separate item"), so
+    "हाँ, सबका है" -> "हाँ", "सबका है" and "₹46,080 तक" -> "₹46080 तक"."""
+    term = re.sub(r"(?<=\d),(?=\d)", "", term)
+    return [p.strip()[:64] for p in re.split(r"[,;]", term) if p.strip()]
+
+
 def _stt_form(keyterms: list[str] | None) -> dict[str, str]:
     data = {"model": settings.sarvam_stt_model, "language_code": "hi-IN", "mode": "transcribe"}
-    terms = [t.strip()[:64] for t in (keyterms or []) if t and t.strip()]
+    terms = [p for t in (keyterms or []) if t for p in _keyterm_parts(t)]
     if terms and settings.sarvam_stt_model.startswith("saaras:v4"):
         data["keyterms"] = json.dumps(list(dict.fromkeys(terms))[:50], ensure_ascii=False)
     return data
 
 
 def _tts_call(text: str, codec: str) -> bytes:
-    if not settings.sarvam_api_key:
+    if not _sarvam_keys():
         raise SpeechError("tts_not_configured")
     body = {"text": text[:2400], "target_language_code": "hi-IN", "model": settings.sarvam_tts_model}
     if codec == "mp3":
         body["output_audio_codec"] = "mp3"
     with Timer() as t:
-        try:
-            r = httpx.post(f"{SARVAM}/text-to-speech",
-                           headers={"api-subscription-key": settings.sarvam_api_key.get_secret_value()},
-                           json=body, timeout=30)
-            ok = r.status_code == 200
-        except httpx.HTTPError:
-            ok, r = False, None
+        r = _sarvam_post("tts", "/text-to-speech", json=body)
+        ok = r is not None and r.status_code == 200
     record_cost(stage="tts", price_key="sarvam_tts_bulbul_v3", units=len(text), duration_ms=t.ms, ok=ok,
                 model=settings.sarvam_tts_model, error_code=None if ok else f"http_{getattr(r, 'status_code', 'err')}")
     if not ok:

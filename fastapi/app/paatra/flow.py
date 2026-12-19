@@ -6,6 +6,7 @@ DELETE / मिटाओ, RESTART / नया, HELP / मदद.
 
 from __future__ import annotations
 
+import copy
 import re
 import uuid
 from typing import Any
@@ -24,16 +25,21 @@ from app.paatra.rules import (
 )
 from app.paatra.speech import cached_tts, private_tts, safe_tts
 from app.paatra.understand import (
+    DECLINE,
     llm_match_option,
     match_members_multi,
     match_option,
     norm,
     parse_members,
+    unsure_kind,
 )
 
 NOTICE_VERSION = "v1"
-DECLINE = "__decline__"
 MULTI_DONT_KNOW = {"value": "dont_know", "label_hi": "पता नहीं", "label_en": "Don't know"}
+DONT_KNOW_OPTION = MULTI_DONT_KNOW  # added to every yes/no question, so nobody has to guess
+# "ठीक है" / "OK" agree as clearly as "हाँ" does; "सहमत हूँ" is the button's own wording.
+CONSENT_AGREE = {"ठीक है", "ठीक", "ठीक है जी", "जी ठीक है", "ok", "okay", "ओके", "सहमत", "सहमत हूँ",
+                 "मैं सहमत हूँ", "मंज़ूर", "मंज़ूर है", "agree", "i agree"}
 SEX_HI = {"F": "महिला", "M": "पुरुष"}
 
 CONSENT_HI = (
@@ -62,7 +68,9 @@ COMMANDS = {
     "delete": {"delete", "मिटाओ", "मिटा दो", "डिलीट"},
     "restart": {"restart", "नया", "फिर से", "शुरू"},
     "help": {"help", "मदद"},
+    "back": {"back", "undo", "वापस", "वापिस", "पीछे", "पिछला सवाल", "पिछला जवाब बदलें"},
 }
+UNDO_KEEP = 20  # answers that can be taken back, newest last
 
 
 def new_session(channel: str) -> dict[str, Any]:
@@ -130,6 +138,8 @@ def question_for(fact: str, profile: dict) -> dict:
                "allow_voice": True, "allow_text": True}
     else:
         opts = [{k: o[k] for k in ("value", "label_hi", "label_en")} for o in q["options"]]
+        if {o["value"] for o in opts} == {"true", "false"}:
+            opts.append(dict(DONT_KNOW_OPTION))
         inp = {"kind": "buttons", "options": opts, "allow_voice": True, "allow_text": True}
     return {"text_hi": text_hi, "text_en": text_en, "input": inp}
 
@@ -184,8 +194,17 @@ def _interpret(session: dict, inbound: dict) -> tuple[Any, str | None]:
     if kind == "number":
         return None, str(inbound.get("value"))
     text = inbound.get("text") or ""
-    v = match_option(text, options) or llm_match_option(q["text_hi"], options, text)
+    v = match_option(text, options)
+    if v is None and not unsure_kind(text):  # "पता नहीं" with no such button: ask again, never let the LLM guess
+        note = load_questions()[rules._question_key(fact)].get("llm_note")
+        v = llm_match_option(q["text_hi"], options, text, note)
     return v, text
+
+
+def _retry_hint(fact: str) -> tuple[str, str] | None:
+    """A question's own explanation for when an answer didn't fit, e.g. a district name for "village or town?"."""
+    q = load_questions()[rules._question_key(fact)]
+    return (q["retry_hi"], q["retry_en"]) if q.get("retry_hi") else None
 
 
 def _interpret_multi(profile: dict, inp: dict, inbound: dict) -> tuple[Any, str | None]:
@@ -207,12 +226,14 @@ def _interpret_multi(profile: dict, inp: dict, inbound: dict) -> tuple[Any, str 
 
 def interpret_consent(text: str) -> str | None:
     """'agree', 'decline' or None from a typed or spoken yes/no."""
+    if norm(text) in {norm(w) for w in CONSENT_AGREE}:
+        return "agree"
     v = match_option(text, [{"value": "agree", "label_hi": "हाँ", "label_en": "yes"},
                             {"value": "decline", "label_hi": "नहीं", "label_en": "no"}])
     if text and not v:
         v = {"true": "agree", "false": "decline"}.get(match_option(text, [
             {"value": "true", "label_hi": "हाँ", "label_en": "yes"}, {"value": "false", "label_hi": "नहीं", "label_en": "no"}]) or "")
-    return v or None
+    return v if v in ("agree", "decline") else None
 
 
 def keyterms_for(session: dict) -> list[str]:
@@ -247,7 +268,8 @@ def preview(session: dict, transcript: str) -> dict:
     kind = question_for(fact, session["profile"])["input"]["kind"]
     value, _ = _interpret(session, {"kind": "text", "text": transcript})
     if value is None:
-        return {"kind": kind}
+        hint = _retry_hint(fact)
+        return {"kind": kind, "hint_hi": hint[0], "hint_en": hint[1]} if hint else {"kind": kind}
     if kind == "members":
         # An unknown sex for "you" is left blank, so the person picks it instead of us guessing.
         return {"kind": kind, "members": [
@@ -265,8 +287,8 @@ def _family_readback(profile: dict) -> tuple[str, str]:
         sex = SEX_HI.get(m["sex"]) if m["relation"] == "self" else None
         parts_hi.append(f"{RELATION_HI.get(m['relation'], 'सदस्य')} ({m['age']} वर्ष{', ' + sex if sex else ''})")
         parts_en.append(who_en(m))
-    return ("समझ गया — परिवार में: " + ", ".join(parts_hi) + "। कुछ गलत हो तो 'नया' लिखकर फिर से बताइए।",
-            "Understood — family: " + ", ".join(parts_en) + ". If anything is wrong, type 'RESTART'.")
+    return ("समझ गया — परिवार में: " + ", ".join(parts_hi) + "। कुछ गलत हो तो 'वापस' लिखकर फिर से बताइए।",
+            "Understood — family: " + ", ".join(parts_en) + ". If anything is wrong, type 'BACK' and tell us again.")
 
 
 # ---------------------------------------------------------------------------
@@ -398,9 +420,23 @@ def _command(text: str | None) -> str | None:
     return None
 
 
+def _unknown_self_sex(profile: dict) -> str | None:
+    """'member:m1.sex' when a typed or spoken family list left the respondent's sex unknown ("मैं 34"):
+    asked before any scheme question, because some schemes are only for women. Asked once."""
+    for m in profile.get("members", []):
+        fact = f"member:{m['id']}.sex"
+        if m["relation"] == "self" and m.get("sex") is None and fact not in profile["asked"]:
+            return fact
+    return None
+
+
 def _ask_next(session: dict, out: list[dict], with_audio: bool) -> dict:
     p = session["profile"]
     plan = plan_next(evaluate(p), p)
+    sex_fact = _unknown_self_sex(p)
+    if sex_fact:
+        plan = rules.Plan("ask", sex_fact, plan.remaining_estimate + 1,
+                          "respondent's sex unknown; some schemes are only for women", [])
     session["last_plan"] = {"fact": plan.fact, "reason": plan.reason,
                             "candidates": [{"fact": f, "score": s} for f, s in plan.candidates]}
     if plan.kind == "results":
@@ -434,6 +470,49 @@ def start(session: dict, with_audio: bool = True) -> tuple[list[dict], dict]:
     return out, question_for(session["pending"], session["profile"])["input"] if session.get("pending") else _ask_next(session, out, with_audio)
 
 
+def _undo(session: dict, with_audio: bool) -> tuple[list[dict], dict]:
+    """'वापस': take back the last answer and ask that question again. Works again and again, one answer
+    at a time, and from the results too. The family and "who-all" answers come back pre-filled."""
+    history = session.get("history") or []
+    if session.get("state") not in ("PROFILING", "RESULTS") or not history:
+        out = [_msg("bot", "अभी बदलने के लिए कोई पिछला जवाब नहीं है।", "There is no earlier answer to change yet.")]
+        if session.get("state") == "PROFILING" and session.get("pending"):
+            q = question_for(session["pending"], session["profile"])
+            out.append(_msg("bot", q["text_hi"], q["text_en"]))
+            return out, q["input"]
+        if session.get("state") == "AWAIT_CONSENT":
+            return out, {"kind": "consent", "options": CONSENT_OPTIONS}
+        return out, {"kind": "none"}
+    last = history.pop()
+    session["history"] = history
+    if last.get("kind") == "doc_age":  # undo "use the document's age": the old age, then the rules again
+        session.update(profile=last["profile"], pending=None, state="PROFILING", retry=0)
+        session.pop("results", None)
+        session.pop("results_live", None)
+        out = [_msg("bot", "ठीक है, उम्र पहले जैसी कर दी।", "Okay, the age is back to what you told us.")]
+        log_event("undo", fact="doc_age", question_no=len(session["profile"]["asked"]) + 1, state="PROFILING")
+        return out, _ask_next(session, out, with_audio)
+    session.update(profile=last["profile"], pending=last["fact"], state="PROFILING", retry=0,
+                   remaining=last.get("remaining") or session.get("remaining"))
+    session.pop("results", None)
+    session.pop("results_live", None)
+    session["last_plan"] = {"fact": last["fact"], "reason": "went back to change this answer", "candidates": []}
+    q = question_for(last["fact"], session["profile"])
+    was = f" (आपने कहा था: “{last['echo']}”)" if last.get("echo") else ""
+    out = [_msg("bot", f"ठीक है, आपका पिछला जवाब हटा दिया{was}। अब सही जवाब दीजिए:",
+                "Okay, your last answer was removed. Please answer again:"),
+           _msg("bot", q["text_hi"], q["text_en"], safe_tts(cached_tts, q["text_hi"]) if with_audio else None)]
+    inp = dict(q["input"])
+    prev = last.get("value")
+    if inp["kind"] == "members" and isinstance(prev, list):
+        inp["previous"] = {"members": [{"relation": m["relation"], "age": m["age"], "sex": m.get("sex")} for m in prev]}
+    elif inp["kind"] == "multi" and isinstance(prev, list):
+        inp["previous"] = {"values": prev}
+    log_event("undo", fact=rules._question_key(last["fact"]), question_no=len(session["profile"]["asked"]) + 1,
+              state="PROFILING")
+    return out, inp
+
+
 def handle(session: dict, inbound: dict, user_key: str, with_audio: bool = True) -> tuple[list[dict], dict]:
     """Apply one user turn. Returns (new messages incl. user echo, input spec)."""
     out: list[dict] = []
@@ -456,9 +535,13 @@ def handle(session: dict, inbound: dict, user_key: str, with_audio: bool = True)
             session["phone"] = phone
         m, inp = start(session, with_audio)
         return m, inp
+    if cmd == "back":
+        return _undo(session, with_audio)
     if cmd == "help":
-        out.append(_msg("bot", "मदद: जवाब बटन दबाकर, लिखकर या बोलकर दें। 'नया' = फिर से शुरू, 'मिटाओ' = सब मिटाएँ।",
-                        "Help: answer by tapping, typing or speaking. 'RESTART' starts over, 'DELETE' erases everything."))
+        out.append(_msg("bot", "मदद: जवाब बटन दबाकर, लिखकर या बोलकर दें। 'वापस' = पिछला जवाब बदलें, "
+                               "'नया' = फिर से शुरू, 'मिटाओ' = सब मिटाएँ।",
+                        "Help: answer by tapping, typing or speaking. 'BACK' changes your last answer, "
+                        "'RESTART' starts over, 'DELETE' erases everything."))
         if session.get("pending"):
             q = question_for(session["pending"], session["profile"])
             out.append(_msg("bot", q["text_hi"], q["text_en"]))
@@ -489,8 +572,8 @@ def handle(session: dict, inbound: dict, user_key: str, with_audio: bool = True)
 
     if session["state"] == "RESULTS":
         out.append(_msg("user", text or str(inbound.get("value", ""))))
-        out.append(_msg("bot", "आपके नतीजे ऊपर हैं। नई जानकारी देनी हो तो 'नया' लिखें।",
-                        "Your results are above. Type 'RESTART' to start over with new information."))
+        out.append(_msg("bot", "आपके नतीजे ऊपर हैं। आख़िरी जवाब बदलना हो तो 'वापस' लिखें, सब नए सिरे से बताना हो तो 'नया'।",
+                        "Your results are above. Type 'BACK' to change your last answer, or 'RESTART' to start over."))
         return out, {"kind": "none"}
 
     # PROFILING
@@ -501,20 +584,49 @@ def handle(session: dict, inbound: dict, user_key: str, with_audio: bool = True)
         tries = session.get("retry", 0) + 1
         session["retry"] = tries
         q = question_for(session["pending"], session["profile"])
+        hint = _retry_hint(session["pending"])
         if tries >= 2 and q["input"]["kind"] in ("buttons", "multi"):
             out.append(_msg("bot", "माफ़ कीजिए, समझ नहीं पाया। कृपया नीचे से एक बटन चुनें।",
                             "Sorry, I didn't get that. Please pick one of the buttons below."))
+        elif hint:
+            out.append(_msg("bot", "माफ़ कीजिए, समझ नहीं पाया। " + hint[0], "Sorry, I didn't get that. " + hint[1]))
         else:
             out.append(_msg("bot", "माफ़ कीजिए, समझ नहीं पाया। एक बार फिर बताइए।\n" + q["text_hi"],
                             "Sorry, I didn't get that. Please answer again."))
         return out, q["input"]
     session["retry"] = 0
     fact = session["pending"]
+    # Keep what the answers were before this one, so 'वापस' can take it back (also after the results).
+    undo = {"fact": fact, "profile": copy.deepcopy(session["profile"]), "remaining": session.get("remaining"),
+            "echo": echo, "value": value}
+    session["history"] = (session.get("history", []) + [undo])[-UNDO_KEEP:]
     _apply(session, fact, value)
     if fact == "household.members_listed" and inbound.get("kind") != "members":
         out.append(_msg("bot", *_family_readback(session["profile"])))
     inp = _ask_next(session, out, with_audio)
     return out, inp
+
+
+def use_document_age(session: dict, member_id: str, age: int, with_audio: bool = True) -> tuple[list[dict], dict]:
+    """The family accepts the age on a checked document: change that person's age and run the rules again.
+    A new age can open a scheme (60 for the pension), so this may ask more questions before the results.
+    'वापस' puts the old age back."""
+    p = session["profile"]
+    m = _member(p, member_id)
+    old = m["age"]
+    undo = {"fact": "household.members_listed", "profile": copy.deepcopy(p), "remaining": session.get("remaining"),
+            "echo": None, "value": member_id, "kind": "doc_age"}
+    session["history"] = (session.get("history", []) + [undo])[-UNDO_KEEP:]
+    m["age"] = age
+    session.update(state="PROFILING", pending=None, retry=0)
+    session.pop("results", None)
+    session.pop("results_live", None)
+    session.pop("results_sent", None)
+    out = [_msg("bot", f"ठीक है — {RELATION_HI.get(m['relation'], 'सदस्य')} की उम्र दस्तावेज़ के अनुसार {age} वर्ष कर दी "
+                       f"(पहले {old})। अब योजनाएँ फिर से जाँचीं।",
+                f"Okay — the age is now {age} as on the document (was {old}). Schemes checked again.")]
+    log_event("doc_age", state="PROFILING")
+    return out, _ask_next(session, out, with_audio)
 
 
 def progress(session: dict) -> dict:

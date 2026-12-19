@@ -13,21 +13,24 @@ from fastapi import (
     APIRouter,
     BackgroundTasks,
     File,
+    Form,
     HTTPException,
     Request,
     Response,
     UploadFile,
 )
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 
-from app.paatra import flow, store
+from app.paatra import doc_check, doc_read, flow, store
 from app.paatra.ops import (
     Timer,
     channel_var,
     debug_turns,
     forget_debug,
     log_event,
+    now_ist,
     pseudonym,
     record_cost,
     request_id_var,
@@ -86,12 +89,18 @@ def _web_key(request: Request, response: Response) -> tuple[str, str]:
 
 def _response(session: dict, messages: list[dict], inp: dict, sess: str) -> dict:
     turns = debug_turns(sess)
+    results, documents = session.get("results_live") if session["state"] == "RESULTS" else None, None
+    if results:  # every card gets its documents' status; the document panel opens under the results
+        documents, results = doc_check.view(session, results, now_ist().date())
     return {
         "state": session["state"],
         "messages": messages,
         "input": inp,
         "progress": flow.progress(session) if session.get("profile") else {"asked": 0, "remaining_estimate": 0, "max_questions": 12},
-        "results": session.get("results_live") if session["state"] == "RESULTS" else None,
+        "results": results,
+        "documents": documents,
+        # 'वापस' / the Back button can take the last answer back (from a question or from the results).
+        "can_undo": bool(session.get("history")) and session["state"] in ("PROFILING", "RESULTS"),
         "request_id": request_id_var.get(),
         "debug": {"planner": session.get("last_plan"), "turns": turns,
                   "session_cost_inr": round(sum(t["cost_inr"] for t in turns), 4)},
@@ -207,6 +216,92 @@ def web_delete(request: Request, response: Response) -> dict[str, bool]:
     return {"deleted": True}
 
 
+# ---------------------------------------------------------------------------
+# Document check (M08): web app only for now
+
+
+def _doc_session(key: str) -> dict:
+    session = store.load(key)
+    if not session or session.get("state") != "RESULTS":
+        raise HTTPException(409, "Document check opens after the results. · दस्तावेज़ जाँच नतीजों के बाद खुलती है।")
+    return session
+
+
+@router.post("/paatra/documents/notice")
+def web_doc_notice(request: Request, response: Response) -> dict[str, Any]:
+    """The family read the just-in-time notice (what a photo check reads and keeps) and agreed."""
+    key, sess = _web_key(request, response)
+    session = _doc_session(key)
+    if not session.get("doc_notice_at"):
+        session["doc_notice_at"] = now_ist().isoformat()
+        store.log_consent(key, "documents_notice")
+    _persist(key, session, [])
+    return _response(session, [], {"kind": "none"}, sess)
+
+
+@router.post("/paatra/documents")
+async def web_document(request: Request, response: Response, image: Annotated[UploadFile, File()],
+                       member_id: Annotated[str, Form(max_length=4)]) -> dict[str, Any]:
+    """Read one document photo for one family member, compare it with everything else, and say what to fix.
+    The photo stays in memory for this request only."""
+    key, sess = _web_key(request, response)
+    if not _rate_ok("doc:" + key, 30):
+        raise HTTPException(429, "Too many photos. Please wait a few minutes.")
+    session = _doc_session(key)
+    if not session.get("doc_notice_at"):
+        raise HTTPException(409, "Please read the note about photos first. · पहले फ़ोटो वाली सूचना पढ़ें।")
+    if not any(m["id"] == member_id for m in session["profile"]["members"]):
+        raise HTTPException(422, "Choose whose document this is. · बताइए यह किसका दस्तावेज़ है।")
+    data = await image.read(doc_read.MAX_UPLOAD_BYTES + 1)
+    today = now_ist().date()
+    try:
+        reading = await run_in_threadpool(doc_read.read_photo, data, today)
+    except doc_read.DocReadError as e:
+        log_event("degrade", stage="doc_read", error_code=e.code)
+        if e.code == "too_large":
+            raise HTTPException(413, "Photo too large (max 8 MB). · फ़ोटो बहुत बड़ी है।") from None
+        if e.code in ("unsupported_type", "not_an_image"):
+            raise HTTPException(415, "Send a JPG or PNG photo. · JPG या PNG फ़ोटो भेजें।") from None
+        raise HTTPException(503, "Could not read the photo right now. Please try again. · अभी फ़ोटो नहीं पढ़ पाए, फिर कोशिश करें।") from None
+    finally:
+        del data  # the photo is never stored
+    check = doc_check.add_document(session, member_id, reading, today, now_ist().isoformat(timespec="seconds"))
+    log_event("doc_check", doc_type=reading["doc_type"], stage=check["status"],
+              result_count=len([i for i in check["issues"] if i["severity"] != "tip"]))
+    _persist(key, session, [])
+    out = _response(session, [], {"kind": "none"}, sess)
+    out["document_check"] = check
+    return out
+
+
+@router.delete("/paatra/documents/{doc_id}")
+def web_document_delete(doc_id: str, request: Request, response: Response) -> dict[str, Any]:
+    key, sess = _web_key(request, response)
+    session = _doc_session(key)
+    if not doc_check.remove_document(session, doc_id[:16]):
+        raise HTTPException(404, "Document not found.")
+    _persist(key, session, [])
+    return _response(session, [], {"kind": "none"}, sess)
+
+
+class DocAgeIn(BaseModel):
+    member_id: str = Field(max_length=4)
+
+
+@router.post("/paatra/documents/use-age")
+def web_document_age(body: DocAgeIn, request: Request, response: Response) -> dict[str, Any]:
+    """Use the age printed on a checked document instead of the one the family told us. The server works the age
+    out again from the stored document; the client only says whose."""
+    key, sess = _web_key(request, response)
+    session = _doc_session(key)
+    age = doc_check.document_age_for(session, body.member_id, now_ist().date())
+    if age is None:
+        raise HTTPException(409, "No document age to use for this person.")
+    msgs, inp = flow.use_document_age(session, body.member_id, age)
+    _persist(key, session, msgs)
+    return _response(session, msgs, inp, sess)
+
+
 @router.get("/paatra/audio/{audio_id}")
 def audio(audio_id: str) -> Response:
     if len(audio_id) > 40:
@@ -243,6 +338,8 @@ def _wa_text(m: dict, inp: dict | None) -> str:
         text += "\n\n(एक या ज़्यादा नंबर लिखें, जैसे: 1, 3 — या बोलकर भेजें)"
     elif inp and inp.get("kind") == "members":
         text += "\n\n(लिखकर या बोलकर बताइए)"
+    if inp and inp.get("kind") in ("buttons", "multi", "members"):
+        text += "\nपिछला जवाब बदलना हो तो 'वापस' लिखें।"
     return text[:1500]
 
 
@@ -306,7 +403,14 @@ def _wa_process(form: dict[str, str], rid: str) -> None:
     session = store.load(key) or flow.new_session("whatsapp")
     session["phone"] = phone  # encrypted at rest; needed to reply
     text = form.get("Body", "")
-    if int(form.get("NumMedia", "0") or 0) > 0 and form.get("MediaContentType0", "").startswith("audio/"):
+    media_type = form.get("MediaContentType0", "")
+    if int(form.get("NumMedia", "0") or 0) > 0 and not media_type.startswith("audio/"):
+        # Photos and files: the document check runs in the web app for now. Nothing is downloaded or read.
+        log_event("degrade", stage="wa_media", error_code="media_not_supported")
+        _wa_send(phone, "दस्तावेज़ की फ़ोटो अभी सिर्फ़ वेब ऐप में जाँची जाती है। आपकी फ़ोटो न पढ़ी गई, न सेव हुई। "
+                        "यहाँ जवाब लिखकर या बोलकर दें।")
+        return
+    if int(form.get("NumMedia", "0") or 0) > 0 and media_type.startswith("audio/"):
         try:
             auth = _twilio_auth()
             r = httpx.get(form["MediaUrl0"], auth=auth, timeout=20, follow_redirects=True)

@@ -7,6 +7,8 @@ import type {
   ConversationState,
   DebugInfo,
   DebugTurn,
+  DocumentCheck,
+  DocumentsState,
   InputSpec,
   Progress,
   Results,
@@ -17,7 +19,7 @@ import type {
 import { audioPlayer } from '@/lib/audio-player'
 import { dismissError, notifyError } from '@/lib/notify'
 
-export type Pending = 'idle' | 'turn' | 'voice' | 'delete'
+export type Pending = 'idle' | 'turn' | 'voice' | 'delete' | 'document'
 
 export interface Conversation {
   status: 'booting' | 'ready' | 'boot-error'
@@ -26,6 +28,12 @@ export interface Conversation {
   input: InputSpec
   progress: Progress | null
   results: Results | null
+  /** Document check (shown under the results). */
+  documents: DocumentsState | null
+  /** What the last uploaded photo showed; cleared by any other action. */
+  documentCheck: DocumentCheck | null
+  /** The last answer can be taken back ("Back" button). */
+  canUndo: boolean
   debug: DebugInfo | null
   /** Changes whenever a new question is asked; the input area re-mounts on change. */
   questionKey: string
@@ -43,6 +51,9 @@ const INITIAL: Conversation = {
   input: { kind: 'none' },
   progress: null,
   results: null,
+  documents: null,
+  documentCheck: null,
+  canUndo: false,
   debug: null,
   questionKey: 'boot',
   scrollTargetId: null,
@@ -72,11 +83,28 @@ function applyResponse(prev: Conversation, res: TurnResponse, replace: boolean):
     input: res.input,
     progress: res.progress,
     results: res.results,
+    documents: res.documents ?? null,
+    documentCheck: res.document_check ?? null,
+    canUndo: res.can_undo ?? false,
     debug: replace ? res.debug : mergeDebug(prev.debug, res.debug),
     questionKey: lastBot ? lastBot.id : `${prev.questionKey}+`,
     scrollTargetId: replace ? null : (bots[0]?.id ?? fresh[0]?.id ?? null),
     announcement: bots.map((m) => [m.text_hi, m.text_en].filter(Boolean).join('. ')).join(' '),
     lastRequestId: res.request_id,
+  }
+}
+
+/** A host that sleeps when idle (Railway's free plan) can answer 502–504, or drop the connection, while it
+ *  wakes. Starting a session is safe to repeat, so retry that a few times before showing an error. */
+async function startWithWakeRetry(tries = 4, waitMs = 4000): Promise<TurnResponse> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await api.startSession()
+    } catch (err) {
+      const waking = err instanceof ApiError && ([502, 503, 504].includes(err.status) || err.message === 'network')
+      if (!waking || attempt >= tries) throw err
+      await new Promise((resolve) => window.setTimeout(resolve, waitMs))
+    }
   }
 }
 
@@ -89,7 +117,7 @@ export function usePaatra() {
   const start = useCallback(async function startSession(): Promise<void> {
     setConv((c) => ({ ...c, status: c.messages.length ? c.status : 'booting' }))
     try {
-      const res = await api.startSession()
+      const res = await startWithWakeRetry()
       dismissError()
       setConv((c) => applyResponse(c, res, true))
     } catch (err) {
@@ -105,7 +133,11 @@ export function usePaatra() {
   }, [start])
 
   const run = useCallback(
-    async function runOp(kind: Exclude<Pending, 'idle' | 'delete'>, op: () => Promise<TurnResponse>): Promise<boolean> {
+    async function runOp(
+      kind: Exclude<Pending, 'idle' | 'delete'>,
+      op: () => Promise<TurnResponse>,
+      photo = false,
+    ): Promise<boolean> {
       if (busyRef.current) return false
       busyRef.current = true
       setPending(kind)
@@ -120,7 +152,7 @@ export function usePaatra() {
           void start()
         } else {
           // Input components keep their own state, so nothing typed is lost.
-          notifyError(err, () => void runOp(kind, op))
+          notifyError(err, () => void runOp(kind, op, photo), photo ? 'photo' : 'answer')
         }
         return false
       } finally {
@@ -132,6 +164,9 @@ export function usePaatra() {
   )
 
   const send = useCallback((req: TurnRequest) => run('turn', () => api.sendTurn(req)), [run])
+
+  /** Take back the last answer and ask that question again (the same as typing "वापस"). */
+  const back = useCallback(() => run('turn', () => api.sendTurn({ kind: 'text', text: 'वापस' })), [run])
 
   const sendVoice = useCallback(
     (audio: Blob, filename: string) => run('voice', () => api.sendVoice(audio, filename)),
@@ -174,5 +209,29 @@ export function usePaatra() {
     return true
   }, [start])
 
-  return { conv, pending, send, sendVoice, previewVoice, deleteData, retryStart: start }
+  const acceptDocNotice = useCallback(() => run('document', () => api.acceptDocNotice()), [run])
+
+  /** Check one document photo for one family member. */
+  const uploadDocument = useCallback(
+    (image: Blob, filename: string, memberId: string) =>
+      run('document', () => api.uploadDocument(image, filename, memberId), true),
+    [run],
+  )
+
+  const deleteDocument = useCallback((id: string) => run('document', () => api.deleteDocument(id)), [run])
+
+  /** Use the age printed on a checked document; the rules run again (and may ask more questions). */
+  const useDocumentAge = useCallback((memberId: string) => run('turn', () => api.useDocumentAge(memberId)), [run])
+
+  return {
+    conv,
+    pending,
+    send,
+    back,
+    sendVoice,
+    previewVoice,
+    deleteData,
+    retryStart: start,
+    documents: { acceptNotice: acceptDocNotice, upload: uploadDocument, remove: deleteDocument, useAge: useDocumentAge },
+  }
 }

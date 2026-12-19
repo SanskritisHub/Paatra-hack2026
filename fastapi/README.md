@@ -1,7 +1,8 @@
 # FastAPI SaaS starter for hackathon teams
 
 A text-generation example inspired by the layout of [TrixlyAI's FastAPI template](https://github.com/TrixlyAI/saas-boiler-plate-template-fastapi).
-Choose SQLite for a quick local start or PostgreSQL for a shared development database.
+Everything, including Paatra's family sessions, lives in the database named by `DATABASE_URL`:
+PostgreSQL in Docker by default, or a SQLite file without Docker.
 Both use the same SQLAlchemy models and Alembic migrations.
 
 ## Local setup with Python 3.12
@@ -14,12 +15,20 @@ python -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements-dev.txt
 python scripts/setup_env.py
+docker compose up -d db          # PostgreSQL on 127.0.0.1:5432; data stays in a named volume
 alembic upgrade head
 uvicorn app.main:app --reload
 ```
 
-The setup script creates .env once and generates separate signing and database secrets.
-Keep .env private. If you skip setup, the development signing key changes on restart.
+The setup script creates .env once, with separate signing and database secrets, and a
+`DATABASE_URL` for the Docker database. Keep .env private. If you skip setup, the
+development signing key changes on restart. Without Docker, set
+`DATABASE_URL=sqlite:///./starter.db` in .env instead and skip the `docker compose` line.
+The database must be running before uvicorn starts.
+
+Tests never use that database: `tests/conftest.py` points them at a throwaway SQLite file.
+To also run the store tests on PostgreSQL, set `TEST_POSTGRES_URL` to the `DATABASE_URL`
+value. They run in a temporary schema that is dropped afterwards.
 Visit http://127.0.0.1:8000/docs. In a second activated terminal run
 `python scripts/demo.py` to create a fresh demo workspace, submit a job and print the result.
 Each run stores a new account and one job. Use synthetic data.
@@ -27,10 +36,13 @@ Each run stores a new account and one job. Use synthetic data.
 ## Docker Compose with PostgreSQL
 
 Install Docker Compose v2. Run `python scripts/setup_env.py` once if .env is missing.
-Stop any local API occupying port 8000. Run `docker compose up --build`.
+To run the API in a container too, stop any local API occupying port 8000 and run
+`docker compose up --build` (or set `API_PORT` to use another port).
 Compose uses the generated hex password and a named database volume. It overrides
 DATABASE_URL, waits for PostgreSQL and migrates before starting a single API container.
-Use `docker compose down` to stop it. The volume persists between runs.
+The image includes ffmpeg for voice notes. Question audio and logs go to the named volumes
+`audio_cache` and `logs`. Use `docker compose down` to stop it. The volumes persist between
+runs; `docker compose down -v` deletes them, **including every stored family session**.
 Changing DB_PASSWORD after initialization does not rotate an existing database password.
 
 ## Try the API in Swagger

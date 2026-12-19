@@ -3,3 +3,9 @@
 *.db*
 .venv
 **/__pycache__
+data/audio_cache
+logs
+reports
+tests
+.pytest_cache
+.ruff_cache

@@ -1,12 +1,26 @@
 <!doctype html>
-<html lang="en">
+<html lang="hi">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Vite + React + TS</title>
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="" />
+    <meta name="description" content="पात्र: जानिए आपके परिवार को कौन-सी सरकारी योजनाएँ मिल सकती हैं · Paatra: find government schemes your family may be eligible for" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <link rel="icon" href="data:," />
+    <title>पात्र · Paatra</title>
+    <script>
+      // Set the colour scheme before CSS/JS load, so the empty page never flashes the wrong way.
+      try {
+        var t = localStorage.getItem('paatra-theme')
+        var dark = t ? t === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches
+        document.documentElement.style.colorScheme = dark ? 'dark' : 'light'
+        if (dark) document.documentElement.classList.add('dark')
+      } catch (e) {}
+    </script>
   </head>
   <body>
+    <noscript>पात्र को चलाने के लिए JavaScript चालू करें · Please enable JavaScript to use Paatra.</noscript>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

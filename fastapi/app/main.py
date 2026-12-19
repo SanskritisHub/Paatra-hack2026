@@ -1,9 +1,11 @@
 import asyncio
 import contextlib
 import time
+from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
 from app.api.v1 import auth, orchestrator
@@ -90,3 +92,9 @@ def health():
 def demo(data: PitchRequest) -> PitchResponse:
     """Public compatibility demo. Never calls a paid service."""
     return PitchResponse(pitch=create_pitch(data.idea))
+
+
+# Production image only: serve the built web app from this origin, so the SameSite=Strict
+# session cookie reaches /api/v1/paatra with no CORS. Mounted last: every /api route wins.
+if settings.web_dist and (Path(settings.web_dist) / "index.html").is_file():
+    app.mount("/", StaticFiles(directory=settings.web_dist, html=True), name="web")

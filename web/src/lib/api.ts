@@ -11,6 +11,11 @@ export interface PaatraApi {
   /** Hear a spoken answer and say what it would fill in, without sending it. */
   previewVoice(audio: Blob, filename: string): Promise<VoicePreview>
   deleteSession(): Promise<{ deleted: true }>
+  /** Document check (after the results): accept the note about photos, then upload, remove, use a document's age. */
+  acceptDocNotice(): Promise<TurnResponse>
+  uploadDocument(image: Blob, filename: string, memberId: string): Promise<TurnResponse>
+  deleteDocument(id: string): Promise<TurnResponse>
+  useDocumentAge(memberId: string): Promise<TurnResponse>
 }
 
 const BASE = '/api/v1/paatra'
@@ -84,6 +89,21 @@ const realApi: PaatraApi = {
     return request<VoicePreview>('/voice/preview', { method: 'POST', body: form }, 60_000)
   },
   deleteSession: () => request<{ deleted: true }>('/session', { method: 'DELETE' }),
+  acceptDocNotice: () => request<TurnResponse>('/documents/notice', { method: 'POST' }),
+  uploadDocument: (image, filename, memberId) => {
+    const form = new FormData()
+    form.append('member_id', memberId)
+    form.append('image', image, filename)
+    // Reading a photo takes a few seconds; allow for a slow upload on a phone network too.
+    return request<TurnResponse>('/documents', { method: 'POST', body: form }, 60_000)
+  },
+  deleteDocument: (id) => request<TurnResponse>(`/documents/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  useDocumentAge: (memberId) =>
+    request<TurnResponse>('/documents/use-age', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ member_id: memberId }),
+    }),
 }
 
 export const isMock = import.meta.env.VITE_MOCK === 'true'

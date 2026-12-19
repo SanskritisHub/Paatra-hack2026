@@ -11,6 +11,7 @@ import hashlib
 import hmac
 import json
 import logging
+import sys
 import time
 import uuid
 from collections import defaultdict, deque
@@ -33,7 +34,7 @@ ALLOWED = {
     "ts", "type", "request_id", "session", "channel", "method", "path", "status", "duration_ms",
     "stage", "vendor", "model", "operation", "units", "unit", "unit_price_inr", "cost_inr",
     "cost_status", "input_tokens", "output_tokens", "cache_hit", "ok", "error_code", "state",
-    "fact", "question_no", "result_count", "price_key",
+    "fact", "question_no", "result_count", "price_key", "doc_type",
 }
 
 request_id_var: contextvars.ContextVar[str] = contextvars.ContextVar("request_id", default="-")
@@ -67,6 +68,10 @@ def _get_logger() -> logging.Logger:
         h = RotatingFileHandler(LOG_FILE, maxBytes=5_000_000, backupCount=5, encoding="utf-8")
         h.setFormatter(logging.Formatter("%(message)s"))
         lg.addHandler(h)
+        if settings.log_stdout:  # same allow-listed lines; a container's files are lost on restart
+            s = logging.StreamHandler(sys.stdout)
+            s.setFormatter(logging.Formatter("%(message)s"))
+            lg.addHandler(s)
         _logger = lg
     return _logger
 

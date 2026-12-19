@@ -139,3 +139,41 @@ def test_family_e_better_off():
     assert not shown & {"pm-kisan", "pm-ujjwala-yojana", "up-old-age-pension", "up-kanya-sumangala"}
     assert {sid for sid, _ in picks(r["top"])} <= {"pmsby", "pmjjby", "atal-pension-yojana"}
     assert len(s["profile"]["asked"]) <= 8
+
+
+def _back(s):
+    return flow.handle(s, {"kind": "text", "text": "वापस"}, "test", with_audio=False)
+
+
+def test_back_walks_answers_back_one_at_a_time_and_prefills_the_family():
+    s = flow.new_session("web")
+    flow.start(s, with_audio=False)
+    flow.handle(s, {"kind": "button", "value": "agree"}, "test", with_audio=False)
+    flow.handle(s, {"kind": "button", "value": "rural"}, "test", with_audio=False)
+    fam = _answer("household.members_listed", s["profile"], FAMILIES["A"])
+    flow.handle(s, fam, "test", with_audio=False)
+    after_family = s["pending"]
+    assert after_family not in ("household.area", "household.members_listed")
+
+    out, inp = _back(s)                                     # take back the family
+    assert s["pending"] == "household.members_listed" and not s["profile"].get("members_listed")
+    assert inp["previous"]["members"][4] == {"relation": "mother_in_law", "age": 67, "sex": "F"}  # comes back filled in
+    assert "आपने कहा था" in out[0]["text_hi"]
+    flow.handle(s, fam, "test", with_audio=False)           # same family again: same next question
+    assert s["pending"] == after_family
+
+    _back(s), _back(s)                                      # family, then village/town
+    assert s["pending"] == "household.area" and "area" not in s["profile"]["household"]
+    out, _ = _back(s)                                       # nothing left to take back
+    assert s["pending"] == "household.area" and "कोई पिछला जवाब नहीं" in out[0]["text_hi"]
+
+
+def test_back_from_the_results_reopens_the_last_question():
+    s, r = interview("A")
+    last = s["profile"]["asked"][-1]
+    out, inp = _back(s)
+    assert s["state"] == "PROFILING" and s["pending"] == last and "results_live" not in s
+    assert inp["kind"] == "buttons" and len(s["profile"]["asked"]) == 11   # the question budget comes back too
+    flow.handle(s, _answer(last, s["profile"], FAMILIES["A"]), "test", with_audio=False)
+    assert s["state"] == "RESULTS"
+    assert picks(flow.build_results(s["profile"], with_audio=False)["top"]) == picks(r["top"])

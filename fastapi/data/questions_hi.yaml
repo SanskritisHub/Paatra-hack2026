@@ -1,6 +1,8 @@
 # Question bank (Hindi first, English for judges). One entry per askable fact.
 # {who} is replaced with the member's relation and age, e.g. "सास (67 वर्ष)". Names are never asked or stored.
 # phase 1 = asked first, phase 2 = second, 3 = by planner score. sensitive = asked last, with the reason, skippable.
+# retry_hi/en = said when an answer doesn't fit (instead of a bare "didn't understand").
+# llm_note = this question's own rule for the LLM fallback.
 
 household.area:
   phase: 1
@@ -10,6 +12,15 @@ household.area:
   options:
     - {value: rural, label_hi: "गाँव", label_en: "Village"}
     - {value: urban, label_hi: "शहर / कस्बा", label_en: "Town / city"}
+  # A district or city name doesn't answer it: Kanpur district has villages too, and the pension income
+  # limit differs (₹46,080 village, ₹56,460 town), so a guess could change the result.
+  retry_hi: "ज़िले या शहर का नाम काफ़ी नहीं — एक ज़िले में गाँव भी होते हैं और शहर भी। आप जहाँ रहते हैं, वह गाँव है या शहर/कस्बा?"
+  retry_en: "A district or city name isn't enough: a district has villages and towns. Is the place where you live a village, or a town/city?"
+  llm_note: >-
+    A place name alone (a district, tehsil, block, city or town name such as Kanpur, Lucknow or Bilhaur) does
+    not say whether they live in a village or a town, because every district has both: return null for it.
+    Choose only if the answer itself says village/rural or town/city/urban, in any language or spelling
+    (e.g. gaon, dehat, shahar, kasba).
 
 household.members_listed:
   phase: 2
@@ -102,6 +113,16 @@ household.maternity_member:
   member_filter: woman_childbearing
   none_label_hi: "कोई नहीं"
   none_label_en: "Nobody"
+
+# Asked only when a typed or spoken family list didn't say ("मैं 34"): some schemes are only for women.
+member.sex:
+  text_hi: "आप महिला हैं या पुरुष?"
+  text_en: "Are you a woman or a man?"
+  kind: buttons
+  options:
+    - {value: "F", label_hi: "महिला", label_en: "Woman"}
+    - {value: "M", label_hi: "पुरुष", label_en: "Man"}
+    - {value: "O", label_hi: "अन्य", label_en: "Other"}
 
 member.widowed:
   text_hi: "क्या {who} विधवा हैं?"

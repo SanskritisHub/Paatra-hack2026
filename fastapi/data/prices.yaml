@@ -31,6 +31,20 @@ items:
     price_inr: null
     price_label: "not confirmed from official page — tokens recorded, cost shown as 0"
     source: https://groq.com/pricing
+  groq_vision_input:
+    vendor: groq
+    operation: vision input tokens, document photos (qwen/qwen3.8-27b)
+    unit: token
+    price_usd: 0.0000008    # $0.80 per million: 'pricing.prompt' for qwen/qwen3.8-27b in Groq's GET /openai/v1/models, read 2026-12-19
+    price_label: "$0.80 per million input tokens (Groq models API, 19 Dec 2026)"
+    source: https://console.groq.com/docs/vision
+  groq_vision_output:
+    vendor: groq
+    operation: vision output tokens, document photos (qwen/qwen3.8-27b)
+    unit: token
+    price_usd: 0.000004     # $4 per million: 'pricing.completion' in the same API response
+    price_label: "$4.00 per million output tokens (Groq models API, 19 Dec 2026)"
+    source: https://console.groq.com/docs/vision
   twilio_whatsapp_message:
     vendor: twilio
     operation: WhatsApp message handling (in or out)

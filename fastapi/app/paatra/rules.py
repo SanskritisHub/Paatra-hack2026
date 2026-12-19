@@ -19,6 +19,12 @@ MAX_QUESTIONS = 12
 UNANSWERABLE = {"household.in_pmjay_list"}
 UNKNOWN = object()  # sentinel: fact not known yet
 
+# Documents a photo check can read (M08). "age_proof" in a scheme's doc_checks means any of these that
+# prints a date of birth or an age. doc_checks.who says whose document it must be (see schemes.yaml).
+DOC_TYPES = ("aadhaar", "pan", "voter_id", "bank_passbook", "income_certificate", "ration_card",
+             "land_record", "caste_certificate")
+DOC_WHO = {"member", "anyone", "guardian", "adult_woman", "each_adult"}
+
 
 class Tri(Enum):
     TRUE = "TRUE"
@@ -60,6 +66,17 @@ def load_schemes() -> dict[str, Any]:
         missing = required - s.keys()
         if missing:
             raise ValueError(f"scheme {s.get('id')} is missing {sorted(missing)}")
+        checks = s.get("doc_checks")
+        if checks is None:
+            continue
+        if len(checks) != len(s["documents_hi"]):
+            raise ValueError(f"scheme {s['id']}: doc_checks needs one entry per documents_hi line")
+        for c in checks:
+            if c is None:
+                continue
+            bad = set(c.get("types") or ["?"]) - set(DOC_TYPES) - {"age_proof"}
+            if bad or c.get("who", "member") not in DOC_WHO:
+                raise ValueError(f"scheme {s['id']}: bad doc_checks entry {c}")
     return data
 
 
