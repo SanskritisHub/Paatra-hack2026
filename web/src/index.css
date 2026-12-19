@@ -1,1 +1,134 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+
+/* `dark:` follows the class set by src/theme/apply.ts, not the OS setting. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+  Colour tokens are CSS variables written at startup by src/theme/apply.ts from
+  src/theme/palette.ts (the only place hex values live). This block only maps them
+  to Tailwind colour names, so `bg-primary`, `text-muted-foreground`, … work.
+*/
+@theme inline {
+  --font-sans: "Inter Variable", "Noto Sans Devanagari Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-hindi: "Noto Sans Devanagari Variable", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", Consolas, "Liberation Mono", monospace;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-overlay: var(--overlay);
+
+  --color-bubble-bot: var(--bubble-bot);
+  --color-bubble-bot-foreground: var(--bubble-bot-foreground);
+  --color-bubble-bot-muted: var(--bubble-bot-muted);
+  --color-bubble-user: var(--bubble-user);
+  --color-bubble-user-foreground: var(--bubble-user-foreground);
+  --color-bubble-user-muted: var(--bubble-user-muted);
+
+  --color-status-eligible-bg: var(--status-eligible-bg);
+  --color-status-eligible-fg: var(--status-eligible-fg);
+  --color-status-check-bg: var(--status-check-bg);
+  --color-status-check-fg: var(--status-check-fg);
+  --color-status-check-border: var(--status-check-border);
+  --color-status-upcoming-bg: var(--status-upcoming-bg);
+  --color-status-upcoming-fg: var(--status-upcoming-fg);
+  --color-danger-text: var(--danger-text);
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+
+  /* Devanagari needs room for matras above and below: never tighter than 1.6. */
+  --text-xs--line-height: 1.6;
+  --text-sm--line-height: 1.6;
+  --text-base--line-height: 1.65;
+  --text-lg--line-height: 1.6;
+  --text-xl--line-height: 1.6;
+  --text-2xl--line-height: 1.6;
+  --text-3xl--line-height: 1.6;
+}
+
+:root {
+  --radius: 0.75rem;
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+  html {
+    font-size: 18px; /* overwritten by the A / A+ / A++ control */
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+  body {
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+    min-height: 100dvh;
+  }
+  ::selection {
+    background-color: var(--primary);
+    color: var(--primary-foreground);
+  }
+}
+
+/*
+  Focus indicator (unlayered, so it beats shadcn's `outline-none` utilities):
+  a solid 2px ring + 2px offset in the --ring token (>= 3:1 on every surface, see check:contrast).
+*/
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+/* The skip-link target does not need a ring around the whole page. */
+#main:focus-visible {
+  outline: none;
+}
+
+/* Recording countdown ring: drains over 30 s. */
+@keyframes paatra-countdown {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: var(--ring-length); }
+}
+.countdown-ring {
+  animation: paatra-countdown 30s linear forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  /* Keep the countdown informative, but step once a second instead of gliding. */
+  .countdown-ring {
+    animation-duration: 30s !important;
+    animation-timing-function: steps(30) !important;
+  }
+}
