@@ -1,0 +1,340 @@
+# Paatra scheme rules (Phase 1 demo). Python decides eligibility from this file only.
+#
+# Every condition and amount below was copied from an official source (gov.in / nic.in / PIB /
+# the scheme's own portal) on 2026-12-19. Full quotes and open questions are in the research notes.
+# checked_by is null for every scheme: a second person has NOT re-checked them yet, so the UI shows
+# "second check pending". Do not remove that until a teammate signs checked_by.
+#
+# Rule language: all / any / not, leaves {fact, op, value}. ops: == != < <= > >= in not_in
+# Facts: household.<x> or member.<x> (member facts are evaluated for each family member).
+# borderline: if the fact has one of these values, the result is "undecided" with the action text.
+# group: schemes in the same group can't be taken together by one person (shown as alternatives).
+# rank_value_inr: yearly rupee value used for ranking (cash per year; one-time amounts as-is;
+#   insurance/health cover counted at 1% of cover). Explained to the user in rank_basis_hi.
+
+rules_version: "2026-12-19.1"
+
+schemes:
+  - id: pm-kisan
+    name_hi: प्रधानमंत्री किसान सम्मान निधि (पीएम-किसान)
+    name_en: PM-KISAN
+    level: central
+    applies_to: household
+    rank_value_inr: 6000
+    rank_basis_hi: "₹6,000 प्रति वर्ष नकद"
+    eligibility:
+      all:
+        - {fact: household.land, op: in, value: [before_2019, after_2019]}
+        - {fact: household.pmkisan_excluded, op: in, value: ["no", group_d_only]}
+        - {fact: household.income_tax, op: "!=", value: last_year}
+    borderline:
+      - fact: household.land
+        values: [after_2019]
+        action_hi: "1 फ़रवरी 2019 के बाद खरीदी/मिली ज़मीन (विरासत छोड़कर) पर अभी भुगतान रोका जा रहा है — तहसील, लेखपाल या CSC पर पुष्टि करें।"
+    benefit_hi: "₹6,000 प्रति वर्ष, ₹2,000 की तीन किस्तों में, आधार से जुड़े बैंक खाते में (एक परिवार को एक ही भुगतान)।"
+    benefit_en: "₹6,000 a year in three ₹2,000 instalments to an Aadhaar-seeded bank account (one payment per family)."
+    documents_hi: ["आधार कार्ड", "बैंक खाता संख्या और IFSC", "ज़मीन का रिकॉर्ड (खतौनी/खसरा)", "फ़ार्मर आईडी (नए पंजीकरण के लिए)"]
+    how_to_apply_hi: "pmkisan.gov.in पर 'New Farmer Registration', PM-KISAN ऐप, नज़दीकी CSC, या लेखपाल/राजस्व अधिकारी के पास। eKYC ज़रूरी है।"
+    actions_hi: ["पहले से पंजीकृत हैं या नहीं, pmkisan.gov.in पर 'Know Your Status' से देखें।"]
+    conflicts_hi: ["परिवार (पति, पत्नी, नाबालिग बच्चे) में एक ही व्यक्ति को भुगतान मिलता है।"]
+    source_url: "https://pmkisan.gov.in/Documents/RevisedPM-KISANOperationalGuidelines(English).pdf"
+    source_title: "PM-KISAN Operational Guidelines (revised) + pmkisan.gov.in + PIB 10 Mar 2026"
+    last_checked: "2026-12-19"
+    confidence: high
+    checked_by: null
+
+  - id: up-old-age-pension
+    name_hi: वृद्धावस्था पेंशन योजना (उ.प्र.)
+    name_en: UP Old Age Pension
+    level: state
+    applies_to: member
+    group: up_pension
+    rank_value_inr: 12000
+    rank_basis_hi: "₹1,000 प्रति माह = ₹12,000 प्रति वर्ष"
+    eligibility:
+      all:
+        - {fact: member.age, op: ">=", value: 60}
+        - any:
+            - all:
+                - {fact: household.area, op: "==", value: rural}
+                - {fact: household.income, op: "<=", value: 46080}
+            - all:
+                - {fact: household.area, op: "==", value: urban}
+                - {fact: household.income, op: "<=", value: 56460}
+        - {fact: member.receives_pension, op: "==", value: false}
+    benefit_hi: "₹1,000 प्रति माह, तिमाही किस्तों में सीधे बैंक खाते में।"
+    benefit_en: "₹1,000 a month, paid quarterly by DBT."
+    documents_hi: ["आधार कार्ड", "तहसील से आय प्रमाण पत्र", "उम्र का प्रमाण", "बैंक पासबुक", "पासपोर्ट साइज़ फ़ोटो", "परिवार रजिस्टर की नकल (ग्रामीण)"]
+    how_to_apply_hi: "sspy-up.gov.in पर ऑनलाइन, या जन सेवा केंद्र / CSC से। सत्यापन BDO (गाँव) या SDM (शहर) करते हैं।"
+    actions_hi: ["आय सीमा परिवार की आय पर मानी गई है; तहसील का आय प्रमाण पत्र अंतिम है।"]
+    conflicts_hi: ["वृद्धावस्था, निराश्रित महिला और दिव्यांग पेंशन में से एक ही मिल सकती है।"]
+    source_url: "https://saharanpur.nic.in/scheme/national-old-age-pension-scheme/"
+    source_title: "UP district pages (Saharanpur 2026, Mau 2022, Ghaziabad 2019) + PIB NSAP Nov 2025"
+    last_checked: "2026-12-19"
+    confidence: medium
+    checked_by: null
+
+  - id: up-destitute-women-pension
+    name_hi: निराश्रित महिला (विधवा) पेंशन योजना (उ.प्र.)
+    name_en: UP Destitute Women (Widow) Pension
+    level: state
+    applies_to: member
+    group: up_pension
+    rank_value_inr: 12000
+    rank_basis_hi: "₹1,000 प्रति माह = ₹12,000 प्रति वर्ष"
+    eligibility:
+      all:
+        - {fact: member.sex, op: "==", value: F}
+        - {fact: member.widowed, op: "==", value: true}
+        - {fact: member.age, op: ">=", value: 18}
+        - {fact: household.income, op: "<=", value: 200000}
+    benefit_hi: "₹1,000 प्रति माह, सीधे बैंक खाते में।"
+    benefit_en: "₹1,000 a month by DBT."
+    documents_hi: ["आधार कार्ड", "आय प्रमाण पत्र", "उम्र का प्रमाण", "बैंक पासबुक", "पासपोर्ट साइज़ फ़ोटो", "पति का मृत्यु प्रमाण पत्र (संभावित)"]
+    how_to_apply_hi: "sspy-up.gov.in पर ऑनलाइन, या जन सेवा केंद्र / CSC से। ज़िला प्रोबेशन अधिकारी कार्यालय से जानकारी लें।"
+    actions_hi: ["पुनर्विवाह और दूसरी पेंशन के नियम की आधिकारिक पुष्टि बाकी है — आवेदन से पहले पूछें।"]
+    conflicts_hi: ["वृद्धावस्था, निराश्रित महिला और दिव्यांग पेंशन में से एक ही मिल सकती है।"]
+    source_url: "https://saharanpur.nic.in/scheme/destitute-widow-pension-scheme/"
+    source_title: "UP district pages (Saharanpur 2026, Ambedkarnagar 2025) + PIB NSAP Nov 2025"
+    last_checked: "2026-12-19"
+    confidence: medium-low
+    checked_by: null
+
+  - id: up-divyang-pension
+    name_hi: दिव्यांग पेंशन (भरण-पोषण अनुदान) (उ.प्र.)
+    name_en: UP Divyang (Disability) Pension
+    level: state
+    applies_to: member
+    group: up_pension
+    rank_value_inr: 12000
+    rank_basis_hi: "₹1,000 प्रति माह = ₹12,000 प्रति वर्ष"
+    eligibility:
+      all:
+        - {fact: member.age, op: ">=", value: 18}
+        - {fact: member.disability_40, op: "==", value: true}
+        - any:
+            - all:
+                - {fact: household.area, op: "==", value: rural}
+                - {fact: household.income, op: "<=", value: 46080}
+            - all:
+                - {fact: household.area, op: "==", value: urban}
+                - {fact: household.income, op: "<=", value: 56460}
+        - {fact: member.receives_pension, op: "==", value: false}
+    benefit_hi: "₹1,000 प्रति माह सीधे बैंक खाते में (₹1,500 की घोषणा 3 दिसंबर 2026 को हुई, शासनादेश अभी नहीं मिला)।"
+    benefit_en: "₹1,000 a month by DBT (₹1,500 announced 3 Dec 2026; no government order yet)."
+    documents_hi: ["मुख्य चिकित्साधिकारी (CMO) का दिव्यांग प्रमाण पत्र (40% या अधिक)", "आय प्रमाण पत्र", "आधार कार्ड", "बैंक पासबुक", "पासपोर्ट साइज़ फ़ोटो", "ग्राम पंचायत का प्रस्ताव (ग्रामीण)"]
+    how_to_apply_hi: "sspy-up.gov.in पर ऑनलाइन, या किसी जन सुविधा केंद्र / CSC से।"
+    actions_hi: []
+    conflicts_hi: ["वृद्धावस्था, निराश्रित महिला और दिव्यांग पेंशन में से एक ही मिल सकती है।"]
+    source_url: "https://ghaziabad.nic.in/दिव्यांग-भरण-पोषण-अनुदान/"
+    source_title: "UP district pages (Ghaziabad 2024, Mau 2018, Saharanpur 2026)"
+    last_checked: "2026-12-19"
+    confidence: medium
+    checked_by: null
+
+  - id: pmsby
+    name_hi: प्रधानमंत्री सुरक्षा बीमा योजना
+    name_en: PMSBY (accident insurance)
+    level: central
+    applies_to: member
+    rank_value_inr: 2000
+    rank_basis_hi: "₹2 लाख दुर्घटना बीमा (रैंकिंग में कवर का 1%)"
+    eligibility:
+      all:
+        - {fact: member.age, op: ">=", value: 18}
+        - {fact: member.age, op: "<=", value: 69}
+        - {fact: member.has_bank_account, op: "==", value: true}
+    borderline:
+      - fact: member.age
+        values: [69]
+        action_hi: "69 वर्ष पर कवर 'नज़दीकी जन्मदिन' की उम्र से तय होता है — बैंक से पुष्टि करें।"
+    benefit_hi: "दुर्घटना में मृत्यु या पूर्ण दिव्यांगता पर ₹2 लाख, आंशिक दिव्यांगता पर ₹1 लाख। प्रीमियम सिर्फ़ ₹20 प्रति वर्ष (खाते से अपने-आप कटता है)।"
+    benefit_en: "₹2 lakh for accidental death/total disability, ₹1 lakh partial. Premium ₹20 a year by auto-debit."
+    documents_hi: ["सहमति-सह-घोषणा फ़ॉर्म", "बैंक/डाकघर खाता", "आधार (KYC)"]
+    how_to_apply_hi: "जिस बैंक शाखा/डाकघर में खाता है वहाँ, बैंक मित्र (BC) से, या jansuraksha.gov.in पोर्टल पर।"
+    actions_hi: ["पहले से जुड़े हैं या नहीं, पासबुक में मई-जून की ₹20 कटौती देखें।"]
+    conflicts_hi: []
+    source_url: "https://jansuraksha.gov.in/Files/PMSBY/ENGLISH/Rules.pdf"
+    source_title: "Rules for PMSBY (w.e.f. 1.6.2022) + FAQ + PIB 9 May 2026"
+    last_checked: "2026-12-19"
+    confidence: high
+    checked_by: null
+
+  - id: pmjjby
+    name_hi: प्रधानमंत्री जीवन ज्योति बीमा योजना
+    name_en: PMJJBY (life insurance)
+    level: central
+    applies_to: member
+    rank_value_inr: 2000
+    rank_basis_hi: "₹2 लाख जीवन बीमा (रैंकिंग में कवर का 1%)"
+    eligibility:
+      all:
+        - {fact: member.age, op: ">=", value: 18}
+        - {fact: member.age, op: "<=", value: 50}
+        - {fact: member.has_bank_account, op: "==", value: true}
+    borderline:
+      - fact: member.age
+        values: [50]
+        action_hi: "50 वर्ष पर जुड़ना 'नज़दीकी जन्मदिन' की उम्र से तय होता है — बैंक से पुष्टि करें।"
+    benefit_hi: "किसी भी कारण से मृत्यु पर ₹2 लाख (नए सदस्य के पहले 30 दिन सिर्फ़ दुर्घटना कवर)। प्रीमियम ₹436 प्रति वर्ष; दिसंबर-फ़रवरी में जुड़ने पर ₹228।"
+    benefit_en: "₹2 lakh life cover (first 30 days accident only). Premium ₹436/yr; ₹228 if joining Dec–Feb."
+    documents_hi: ["सहमति-सह-घोषणा फ़ॉर्म", "बैंक/डाकघर खाता", "आधार (KYC)"]
+    how_to_apply_hi: "बैंक शाखा, डाकघर, बैंक मित्र (BC) या jansuraksha.gov.in पोर्टल पर।"
+    actions_hi: []
+    conflicts_hi: []
+    source_url: "https://jansuraksha.gov.in/Files/PMJJBY/ENGLISH/Rules.pdf"
+    source_title: "Revised Rules for PMJJBY (w.e.f. 1.6.2022) + FAQ + PIB 9 May 2026"
+    last_checked: "2026-12-19"
+    confidence: high
+    checked_by: null
+
+  - id: atal-pension-yojana
+    name_hi: अटल पेंशन योजना
+    name_en: Atal Pension Yojana (APY)
+    level: central
+    applies_to: member
+    rank_value_inr: 1000
+    rank_basis_hi: "60 वर्ष के बाद ₹1,000–5,000 मासिक पेंशन; अभी से अंशदान देना होता है (रैंकिंग में कम भार)"
+    eligibility:
+      all:
+        - {fact: member.age, op: ">=", value: 18}
+        - {fact: member.age, op: "<=", value: 39}
+        - {fact: member.has_bank_account, op: "==", value: true}
+        - {fact: member.ever_paid_income_tax, op: "==", value: false}
+    benefit_hi: "60 वर्ष के बाद ₹1,000 से ₹5,000 तक की गारंटीड मासिक पेंशन (चुनी गई राशि के अनुसार)। मासिक अंशदान उम्र पर निर्भर: 18 वर्ष पर ₹42 से।"
+    benefit_en: "Guaranteed ₹1,000–5,000 monthly pension after 60; monthly contribution depends on age (from ₹42 at 18)."
+    documents_hi: ["बचत बैंक/डाकघर खाता", "आधार", "नामांकित (नॉमिनी) का विवरण"]
+    how_to_apply_hi: "जिस बैंक/डाकघर में बचत खाता है वहाँ, या e-APY से। हेल्पलाइन 1800-110-069।"
+    actions_hi: ["40वें जन्मदिन तक ही जुड़ सकते हैं।"]
+    conflicts_hi: ["जिसने कभी भी आयकर भरा है (1 अक्टूबर 2022 से), वह नया खाता नहीं खोल सकता।"]
+    source_url: "https://www.pfrda.org.in/web/pfrda/w/faqs/atal-pension-yojana"
+    source_title: "Atal Pension Yojana – FAQs (PFRDA) + Gazette 16 Oct 2015 + PIB 2026"
+    last_checked: "2026-12-19"
+    confidence: high
+    checked_by: null
+
+  - id: pm-ujjwala-yojana
+    name_hi: प्रधानमंत्री उज्ज्वला योजना (LPG कनेक्शन)
+    name_en: PM Ujjwala Yojana (LPG)
+    level: central
+    applies_to: household
+    rank_value_inr: 2050
+    rank_basis_hi: "₹2,050 का मुफ़्त कनेक्शन + पहला रिफ़िल और चूल्हा मुफ़्त"
+    eligibility:
+      all:
+        - {fact: household.has_adult_woman, op: "==", value: true}
+        - {fact: household.lpg, op: "==", value: false}
+        - {fact: household.pmuy_deprivation_any, op: "==", value: "no"}
+    benefit_hi: "बिना जमा राशि का LPG कनेक्शन (सरकार ₹2,050 देती है), पहला रिफ़िल और चूल्हा मुफ़्त; रिफ़िल पर ₹300 सब्सिडी (वर्ष में कितने रिफ़िल, वितरक से पूछें)।"
+    benefit_en: "Deposit-free LPG connection (₹2,050 paid by Govt), free first refill and stove; ₹300 subsidy per refill (cap: ask distributor)."
+    documents_hi: ["KYC फ़ॉर्म", "आवेदक महिला का आधार", "राशन कार्ड / परिवार का दस्तावेज़", "परिवार के वयस्कों का आधार", "बैंक पासबुक", "वंचन घोषणा (Deprivation Declaration)"]
+    how_to_apply_hi: "pmuy.gov.in पर ऑनलाइन, नज़दीकी LPG वितरक के पास, या CSC (₹20 शुल्क)। हेल्पलाइन 14438।"
+    actions_hi: ["कनेक्शन परिवार की वयस्क महिला के नाम पर मिलता है।", "नए कनेक्शन का कोटा लगभग भर चुका है (सितंबर 2026) — वितरक से उपलब्धता पूछें।"]
+    conflicts_hi: ["एक परिवार में एक ही LPG कनेक्शन।"]
+    source_url: "https://pmuy.gov.in/index.aspx"
+    source_title: "PMUY portal: Eligibility + Deprivation Declaration + FAQ + PIB 2025–26"
+    last_checked: "2026-12-19"
+    confidence: high
+    checked_by: null
+
+  - id: ab-pmjay-vay-vandana
+    name_hi: आयुष्मान वय वंदना कार्ड (70+)
+    name_en: Ayushman Vay Vandana (PM-JAY 70+)
+    level: central
+    applies_to: member
+    rank_value_inr: 5000
+    rank_basis_hi: "₹5 लाख तक मुफ़्त इलाज प्रति वर्ष (रैंकिंग में कवर का 1%)"
+    eligibility:
+      all:
+        - {fact: member.age, op: ">=", value: 70}
+    benefit_hi: "70 वर्ष या अधिक के हर व्यक्ति को, आय कुछ भी हो, ₹5 लाख तक का कैशलेस अस्पताल इलाज प्रति वर्ष।"
+    benefit_en: "Cashless hospital care up to ₹5 lakh a year for everyone aged 70+, regardless of income."
+    documents_hi: ["आधार कार्ड"]
+    how_to_apply_hi: "नज़दीकी सूचीबद्ध अस्पताल, आयुष्मान ऐप या beneficiary.nha.gov.in। हेल्पलाइन 14555।"
+    actions_hi: ["CGHS/ECHS/CAPF वाले बुज़ुर्गों को एक योजना चुननी होती है।"]
+    conflicts_hi: []
+    source_url: "https://www.pib.gov.in/PressReleasePage.aspx?PRID=2053881"
+    source_title: "PIB: Cabinet approves health cover for all 70+ under AB PM-JAY (11 Sep 2024) + PIB 6 Dec 2026"
+    last_checked: "2026-12-19"
+    confidence: medium
+    checked_by: null
+
+  - id: ab-pmjay
+    name_hi: आयुष्मान भारत (PM-JAY) परिवार कार्ड
+    name_en: Ayushman Bharat PM-JAY (family)
+    level: central
+    applies_to: household
+    rank_value_inr: 5000
+    rank_basis_hi: "₹5 लाख तक मुफ़्त इलाज प्रति परिवार प्रति वर्ष (रैंकिंग में कवर का 1%)"
+    eligibility:
+      all:
+        - {fact: household.in_pmjay_list, op: "==", value: true}
+    benefit_hi: "सूची में शामिल परिवार को ₹5 लाख तक का कैशलेस अस्पताल इलाज प्रति वर्ष।"
+    benefit_en: "Cashless hospital care up to ₹5 lakh per family per year, for families on the beneficiary list."
+    documents_hi: ["आधार कार्ड या राशन कार्ड"]
+    how_to_apply_hi: "beneficiary.nha.gov.in, आयुष्मान ऐप, सूचीबद्ध अस्पताल या 14555 पर कॉल करके नाम जाँचें।"
+    actions_hi: ["यह योजना सरकारी सूची से तय होती है, सवालों से नहीं — beneficiary.nha.gov.in या 14555 पर अपना नाम जाँचें।"]
+    conflicts_hi: []
+    source_url: "https://www.pib.gov.in/PressReleasePage.aspx?PRID=1738169"
+    source_title: "PIB: AB-PMJAY (23 Jul 2021) + PIB 28 Mar 2025"
+    last_checked: "2026-12-19"
+    confidence: medium
+    checked_by: null
+
+  - id: up-kanya-sumangala
+    name_hi: मुख्यमंत्री कन्या सुमंगला योजना (उ.प्र.)
+    name_en: UP Kanya Sumangala Yojana
+    level: state
+    applies_to: member
+    rank_value_inr: 5000
+    rank_basis_hi: "6 चरणों में कुल ₹25,000 (एक चरण ₹2,000–7,000)"
+    eligibility:
+      all:
+        - {fact: member.sex, op: "==", value: F}
+        - {fact: member.relation, op: in, value: [daughter, granddaughter]}
+        - {fact: member.age, op: "<=", value: 20}
+        - {fact: member.mksy_stage, op: "!=", value: none}
+        - {fact: member.mksy_event, op: "==", value: true}
+        - {fact: household.income, op: "<=", value: 300000}
+        - {fact: household.num_children, op: "<=", value: 2}
+    benefit_hi: "6 चरणों में कुल ₹25,000: जन्म ₹5,000 · टीकाकरण ₹2,000 · कक्षा 1 ₹3,000 · कक्षा 6 ₹3,000 · कक्षा 9 ₹5,000 · स्नातक/डिप्लोमा ₹7,000 (पहले माँ के खाते में)।"
+    benefit_en: "₹25,000 over 6 stages: birth ₹5,000, vaccination ₹2,000, Class 1 ₹3,000, Class 6 ₹3,000, Class 9 ₹5,000, degree/diploma ₹7,000."
+    documents_hi: ["आय प्रमाण पत्र संख्या (अनिवार्य, फ़रवरी 2026 से)", "बैंक पासबुक", "निवास प्रमाण (राशन/आधार/वोटर कार्ड आदि)", "बालिका की फ़ोटो", "चरण के अनुसार: टीकाकरण कार्ड / U-DISE वाला दाखिला प्रमाण / मार्कशीट"]
+    how_to_apply_hi: "mksy.up.gov.in पर माता/पिता द्वारा, CSC, आंगनबाड़ी कार्यकर्ता या e-District से।"
+    actions_hi: ["एक परिवार की अधिकतम दो बेटियों को लाभ (जुड़वाँ का अपवाद)।"]
+    conflicts_hi: []
+    source_url: "https://www.mksy.up.gov.in/women_welfare/"
+    source_title: "MKSY Government Orders 2019, 15 Feb 2024, 26 Dec 2025 + letter 24 Mar 2026"
+    last_checked: "2026-12-19"
+    confidence: high
+    checked_by: null
+
+  - id: pmmvy
+    name_hi: प्रधानमंत्री मातृ वंदना योजना
+    name_en: PM Matru Vandana Yojana (PMMVY)
+    level: central
+    applies_to: member
+    rank_value_inr: 5000
+    rank_basis_hi: "पहले बच्चे पर ₹5,000; दूसरी संतान बेटी होने पर ₹6,000 (एक बार)"
+    eligibility:
+      all:
+        - {fact: member.sex, op: "==", value: F}
+        - {fact: member.maternity, op: "==", value: true}
+        - {fact: member.child_order, op: in, value: [first, second_girl, second_unknown]}
+        - {fact: household.income, op: "<", value: 800000}
+        - {fact: member.govt_regular_employee, op: "==", value: false}
+    borderline:
+      - fact: member.child_order
+        values: [second_unknown]
+        action_hi: "दूसरी संतान पर ₹6,000 सिर्फ़ बेटी होने पर मिलते हैं, और गर्भावस्था में पंजीकरण ज़रूरी है।"
+    benefit_hi: "पहले बच्चे पर ₹5,000 दो किस्तों में (₹3,000 + ₹2,000); दूसरी संतान बेटी हो तो ₹6,000 एक किस्त में।"
+    benefit_en: "First child ₹5,000 in two instalments; second child, if a girl, ₹6,000 in one instalment."
+    documents_hi: ["मातृ एवं शिशु सुरक्षा (MCP) कार्ड", "आधार (सहमति सहित)", "बैंक/डाकघर खाता", "मोबाइल नंबर"]
+    how_to_apply_hi: "नज़दीकी आंगनबाड़ी केंद्र / आशा से, या pmmvy.wcd.gov.in / UMANG पर।"
+    actions_hi: []
+    conflicts_hi: []
+    source_url: "https://static.pib.gov.in/WriteReadData/specificdocs/documents/2025/aug/doc2025825619601.pdf"
+    source_title: "PIB PMMVY backgrounder (24 Aug 2025) + official state WCD page restating PMMVY 2.0"
+    last_checked: "2026-12-19"
+    confidence: medium-high
+    checked_by: null

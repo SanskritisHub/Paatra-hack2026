@@ -13,3 +13,8 @@ coverage/
 *.db*
 .pytest_cache/
 .ruff_cache/
+
+# Paatra runtime data (never commit)
+logs/
+data/audio_cache/
+reports/

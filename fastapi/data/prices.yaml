@@ -1,0 +1,47 @@
+# Unit prices for the cost meter and the Excel report. One file, read by both.
+# Every price was read on the vendor's own pricing page on 2026-12-19. Prices exclude GST.
+usd_to_inr: 92.3   # rate used in the project cost plan (docs/04, checked 18 Dec 2026)
+
+items:
+  sarvam_stt:
+    vendor: sarvam
+    operation: speech-to-text (Saaras v4)
+    unit: second            # billed per second
+    price_inr: 0.008166667  # ₹0.49 per minute ÷ 60 — same rate for every Sarvam STT model
+    price_label: "₹0.49 per minute, billed per second (pay as you go)"
+    source: https://docs.sarvam.ai/api-reference-docs/pricing
+  sarvam_tts_bulbul_v3:
+    vendor: sarvam
+    operation: text-to-speech (Bulbul v3)
+    unit: character
+    price_inr: 0.003        # ₹3.00 per 1,000 characters
+    price_label: "₹3.00 per 1,000 characters (pay as you go)"
+    source: https://www.sarvam.ai/api-pricing
+  groq_gpt_oss_120b_input:
+    vendor: groq
+    operation: LLM input tokens (openai/gpt-oss-120b)
+    unit: token
+    price_inr: null         # NOT CONFIRMED: groq.com/pricing showed no prices to our fetcher. Fill in from the Groq console.
+    price_label: "not confirmed from official page — tokens recorded, cost shown as 0"
+    source: https://groq.com/pricing
+  groq_gpt_oss_120b_output:
+    vendor: groq
+    operation: LLM output tokens (openai/gpt-oss-120b)
+    unit: token
+    price_inr: null
+    price_label: "not confirmed from official page — tokens recorded, cost shown as 0"
+    source: https://groq.com/pricing
+  twilio_whatsapp_message:
+    vendor: twilio
+    operation: WhatsApp message handling (in or out)
+    unit: message
+    price_usd: 0.005
+    price_label: "$0.005 per message, inbound or outbound"
+    source: https://www.twilio.com/en-us/whatsapp/pricing
+  meta_whatsapp_service_in:
+    vendor: meta (via twilio)
+    operation: WhatsApp service message, India (outbound)
+    unit: message
+    price_usd: 0.0014
+    price_label: "$0.0014 per message (India, Service) — Twilio rate card CSV; sandbox billing not stated"
+    source: https://www.twilio.com/content/dam/twilio-com/pricing-data/en/WhatsAppPricing-pricing-details.csv

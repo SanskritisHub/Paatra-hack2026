@@ -1,0 +1,166 @@
+# Question bank (Hindi first, English for judges). One entry per askable fact.
+# {who} is replaced with the member's relation and age, e.g. "सास (67 वर्ष)". Names are never asked or stored.
+# phase 1 = asked first, phase 2 = second, 3 = by planner score. sensitive = asked last, with the reason, skippable.
+
+household.area:
+  phase: 1
+  text_hi: "आप गाँव में रहते हैं या शहर में?"
+  text_en: "Do you live in a village or a town/city?"
+  kind: buttons
+  options:
+    - {value: rural, label_hi: "गाँव", label_en: "Village"}
+    - {value: urban, label_hi: "शहर / कस्बा", label_en: "Town / city"}
+
+household.members_listed:
+  phase: 2
+  text_hi: "परिवार में कौन-कौन है? हर व्यक्ति का रिश्ता और उम्र बताइए (नाम नहीं चाहिए)। जैसे: मैं 34, पति 38, बेटी 15, बेटा 9, सास 67"
+  text_en: "Who lives in your family? Give each person's relation and age (no names). E.g. me 34, husband 38, daughter 15, son 9, mother-in-law 67"
+  kind: members
+
+household.income:
+  text_hi: "पूरे परिवार की सालाना आमदनी लगभग कितनी है (सब मिलाकर)?"
+  text_en: "Roughly what is the whole family's yearly income (all sources)?"
+  kind: buttons
+  options:
+    - {value: b1, label_hi: "₹46,080 तक (₹3,840/माह तक)", label_en: "Up to ₹46,080 (≤ ₹3,840/month)", interval: [0, 46080]}
+    - {value: b2, label_hi: "₹46,081 – ₹56,460", label_en: "₹46,081 – ₹56,460", interval: [46081, 56460]}
+    - {value: b3, label_hi: "₹56,461 – ₹2 लाख", label_en: "₹56,461 – ₹2 lakh", interval: [56461, 200000]}
+    - {value: b4, label_hi: "₹2 – 3 लाख", label_en: "₹2 – 3 lakh", interval: [200001, 300000]}
+    - {value: b5, label_hi: "₹3 लाख – 8 लाख से कम", label_en: "₹3 lakh – under ₹8 lakh", interval: [300001, 799999]}
+    - {value: b6, label_hi: "₹8 लाख या ज़्यादा", label_en: "₹8 lakh or more", interval: [800000, 1000000000]}
+    - {value: dont_know, label_hi: "पता नहीं", label_en: "Don't know"}
+
+household.land:
+  text_hi: "क्या परिवार (पति, पत्नी या नाबालिग बच्चे) के किसी व्यक्ति के अपने नाम पर खेती की ज़मीन है (खतौनी में)?"
+  text_en: "Does anyone in the family (husband, wife or minor children) own farmland in their own name (land record)?"
+  kind: buttons
+  options:
+    - {value: before_2019, label_hi: "हाँ — 1 फ़रवरी 2019 से पहले से, या विरासत में मिली", label_en: "Yes — since before 1 Feb 2019, or inherited"}
+    - {value: after_2019, label_hi: "हाँ — 2019 के बाद खरीदी", label_en: "Yes — bought after 2019"}
+    - {value: none, label_hi: "नहीं", label_en: "No"}
+
+household.pmkisan_excluded:
+  text_hi: "क्या परिवार में कोई इनमें से है (अभी या पहले): सरकारी कर्मचारी या रिटायर, ₹10,000+ मासिक पेंशन वाला, प्रैक्टिस करने वाला डॉक्टर/इंजीनियर/वकील/CA/आर्किटेक्ट, या मंत्री/सांसद/विधायक/महापौर/ज़िला पंचायत अध्यक्ष?"
+  text_en: "Is anyone in the family (now or before): a government employee or retiree, on a ₹10,000+/month pension, a practising doctor/engineer/lawyer/CA/architect, or a minister/MP/MLA/mayor/district panchayat chair?"
+  kind: buttons
+  options:
+    - {value: "no", label_hi: "नहीं, कोई नहीं", label_en: "No, nobody"}
+    - {value: group_d_only, label_hi: "सिर्फ़ चतुर्थ श्रेणी / ग्रुप D / MTS कर्मचारी", label_en: "Only a Class IV / Group D / MTS employee"}
+    - {value: "yes", label_hi: "हाँ", label_en: "Yes"}
+
+household.income_tax:
+  text_hi: "क्या परिवार में किसी ने कभी आयकर (इनकम टैक्स) भरा है?"
+  text_en: "Has anyone in the family ever paid income tax?"
+  kind: buttons
+  options:
+    - {value: never, label_hi: "नहीं, कभी नहीं", label_en: "No, never"}
+    - {value: last_year, label_hi: "हाँ, पिछले साल", label_en: "Yes, last year"}
+    - {value: earlier, label_hi: "हाँ, पहले कभी (पिछले साल नहीं)", label_en: "Yes, in an earlier year (not last year)"}
+
+household.bank_all:
+  text_hi: "क्या परिवार के सभी बड़ों (18+) का बैंक या डाकघर में खाता है?"
+  text_en: "Do all adults (18+) in the family have a bank or post office account?"
+  kind: buttons
+  options:
+    - {value: all, label_hi: "हाँ, सबका है", label_en: "Yes, everyone"}
+    - {value: some, label_hi: "कुछ का है", label_en: "Some of them"}
+    - {value: none, label_hi: "किसी का नहीं", label_en: "Nobody"}
+
+household.lpg:
+  text_hi: "क्या परिवार में किसी के नाम पर LPG गैस या पाइप वाली गैस (PNG) का कनेक्शन है?"
+  text_en: "Does anyone in the family have an LPG or piped gas (PNG) connection?"
+  kind: buttons
+  options:
+    - {value: "true", label_hi: "हाँ", label_en: "Yes"}
+    - {value: "false", label_hi: "नहीं", label_en: "No"}
+
+household.pmuy_deprivation_any:
+  text_hi: "क्या इनमें से कोई बात आपके परिवार पर लागू होती है: किसी सदस्य की कमाई ₹10,000/माह से ज़्यादा · आयकर या प्रोफ़ेशनल टैक्स · सरकारी कर्मचारी · सरकार में पंजीकृत गैर-कृषि कारोबार · ₹50,000+ का किसान क्रेडिट कार्ड · 2.5 एकड़+ सिंचित ज़मीन और सिंचाई उपकरण · 7.5 एकड़+ ज़मीन · 30 वर्ग मीटर से बड़ा अपना घर (सरकारी योजना वाला छोड़कर) · 3/4-पहिया वाहन या नाव · 3/4-पहिया कृषि मशीन?"
+  text_en: "Does any of these apply to your family: a member earning over ₹10,000/month · income or professional tax · a government employee · a registered non-farm business · KCC limit over ₹50,000 · 2.5+ acres irrigated land with equipment · 7.5+ acres · own house over 30 sq m (not from a govt scheme) · a 3/4-wheeler or boat · 3/4-wheeler farm machine?"
+  kind: buttons
+  options:
+    - {value: "no", label_hi: "नहीं, कोई नहीं", label_en: "No, none"}
+    - {value: "yes", label_hi: "हाँ, कोई एक या ज़्यादा", label_en: "Yes, one or more"}
+    - {value: dont_know, label_hi: "पक्का नहीं", label_en: "Not sure"}
+
+household.disabled_member:
+  sensitive: true
+  reason_hi: "यह दिव्यांग पेंशन के लिए पूछ रहे हैं। न बताना चाहें तो छोड़ दें।"
+  text_hi: "क्या परिवार में किसी के पास 40% या ज़्यादा दिव्यांगता का प्रमाण पत्र (CMO से) है?"
+  text_en: "Does anyone in the family hold a disability certificate of 40% or more (from the CMO)?"
+  kind: member_choice
+  member_filter: adult
+  none_label_hi: "कोई नहीं"
+  none_label_en: "Nobody"
+
+household.maternity_member:
+  sensitive: true
+  reason_hi: "यह मातृ वंदना योजना के लिए पूछ रहे हैं। न बताना चाहें तो छोड़ दें।"
+  text_hi: "क्या परिवार में कोई महिला गर्भवती है, या 1 साल से छोटे बच्चे की माँ है?"
+  text_en: "Is any woman in the family pregnant, or the mother of a child under 1?"
+  kind: member_choice
+  member_filter: woman_childbearing
+  none_label_hi: "कोई नहीं"
+  none_label_en: "Nobody"
+
+member.widowed:
+  text_hi: "क्या {who} विधवा हैं?"
+  text_en: "Is {who_en} a widow?"
+  kind: buttons
+  options:
+    - {value: "true", label_hi: "हाँ", label_en: "Yes"}
+    - {value: "false", label_hi: "नहीं", label_en: "No"}
+
+member.receives_pension:
+  text_hi: "क्या {who} को अभी कोई पेंशन मिल रही है?"
+  text_en: "Does {who_en} get any pension now?"
+  kind: buttons
+  options:
+    - {value: "true", label_hi: "हाँ", label_en: "Yes"}
+    - {value: "false", label_hi: "नहीं", label_en: "No"}
+
+# Asked once for the whole family (instead of one yes/no per adult), so a family where only
+# "some" adults are banked, or someone paid income tax, doesn't use up the 12-question budget.
+household.unbanked_members:
+  text_hi: "किस-किस का बैंक या डाकघर में खाता नहीं है? (एक या ज़्यादा चुनें)"
+  text_en: "Who does not have a bank or post office account? (choose one or more)"
+  kind: member_multi
+  member_filter: adult
+
+household.taxpayer_members:
+  text_hi: "परिवार में किस-किस ने कभी आयकर (इनकम टैक्स) भरा है? (एक या ज़्यादा चुनें)"
+  text_en: "Who in the family has ever paid income tax? (choose one or more)"
+  kind: member_multi
+  member_filter: adult
+
+member.govt_regular_employee:
+  text_hi: "क्या {who} सरकार या सरकारी कंपनी (PSU) में नियमित कर्मचारी हैं?"
+  text_en: "Is {who_en} a regular employee of the government or a PSU?"
+  kind: buttons
+  options:
+    - {value: "true", label_hi: "हाँ", label_en: "Yes"}
+    - {value: "false", label_hi: "नहीं", label_en: "No"}
+
+member.child_order:
+  text_hi: "{who} के लिए यह कौन-सा जीवित बच्चा है / होगा?"
+  text_en: "For {who_en}, which living child is this?"
+  kind: buttons
+  options:
+    - {value: first, label_hi: "पहला बच्चा", label_en: "First child"}
+    - {value: second_girl, label_hi: "दूसरा — बेटी", label_en: "Second — a girl"}
+    - {value: second_unknown, label_hi: "दूसरा — बेटा या अभी पता नहीं", label_en: "Second — a boy or not known yet"}
+    - {value: third_plus, label_hi: "तीसरा या उससे ज़्यादा", label_en: "Third or later"}
+
+member.mksy_event:
+  kind: buttons
+  # text depends on the girl's stage (see stage_text below)
+  options:
+    - {value: "true", label_hi: "हाँ", label_en: "Yes"}
+    - {value: "false", label_hi: "नहीं", label_en: "No"}
+  stage_text:
+    birth: {hi: "क्या {who} का जन्म 1 साल के अंदर हुआ है और जन्म का पंजीकरण हो गया है?", en: "Was {who_en} born within the last year, with the birth registered?"}
+    vaccination: {hi: "क्या {who} का 1 साल के अंदर पूरा टीकाकरण हो गया है?", en: "Has {who_en} completed all vaccinations within her first year?"}
+    class1: {hi: "क्या {who} ने इस सत्र में कक्षा 1 में (सरकारी/मान्यता प्राप्त स्कूल में) दाखिला लिया है?", en: "Was {who_en} admitted to Class 1 this session (govt/recognised school)?"}
+    class6: {hi: "क्या {who} ने इस सत्र में कक्षा 6 में दाखिला लिया है?", en: "Was {who_en} admitted to Class 6 this session?"}
+    class9: {hi: "क्या {who} ने इस सत्र में कक्षा 9 में दाखिला लिया है?", en: "Was {who_en} admitted to Class 9 this session?"}
+    degree: {hi: "क्या {who} ने 10वीं/12वीं पास करके इस सत्र में डिप्लोमा या स्नातक में दाखिला लिया है?", en: "Has {who_en} passed Class 10/12 and joined a diploma or degree this session?"}
