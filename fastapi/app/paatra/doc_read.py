@@ -85,7 +85,7 @@ doc_type - what the document is:
 - land_record: land record (khatauni / khasra)
 - caste_certificate: caste certificate
 - other: anything else, a blank page, a person, or if you are not sure
-type_evidence: copy the exact issuer or title words printed on the document that show its type (for example "भारत सरकार आधार", "आयकर विभाग INCOME TAX DEPARTMENT", "भारत निर्वाचन आयोग ELECTION COMMISSION OF INDIA"). Empty string if there are none. Never invent them.
+type_evidence: copy, exactly as printed, the words that name WHICH document this is or WHICH office issued it: the logo or title text ("आधार", "AADHAAR", "Unique Identification Authority of India"), "आयकर विभाग INCOME TAX DEPARTMENT", "भारत निर्वाचन आयोग ELECTION COMMISSION OF INDIA", the bank's name, "राशन कार्ड". A general header like "भारत सरकार / Government of India" alone does not say which document it is, so look for the specific words too. Up to 3 phrases separated by " | ". Empty string if there are none. Never invent them.
 
 The holder is the person the document belongs to - not a father, husband or guardian whose name may also be printed.
 - name_hi: the holder's name exactly as printed in Devanagari (Hindi) letters, or null if it is not printed in Devanagari.
