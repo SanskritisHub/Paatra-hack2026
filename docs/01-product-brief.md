@@ -1,10 +1,10 @@
 # 01 · Product brief
 
-## One line
+## One line 
 
 **Paatra** (working name; पात्र means "eligible") is a WhatsApp number a family can talk to in Hindi. It finds the government benefits the whole household appears eligible for, explains why and which documents to bring, checks those documents from a photo, and follows up until the money arrives.
 
-## The problem
+## The problem Statement
 
 India moves huge sums to citizens directly: **₹7.52 lakh crore through DBT in FY 2025-26 alone, across 319 central DBT schemes** ([dbtbharat.gov.in](https://dbtbharat.gov.in), read 18 Dec 2026). But the system assumes people know what they qualify for.
 
